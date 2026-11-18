@@ -85,9 +85,17 @@ def get_inference_info() -> Dict[str, Any]:
                 break
 
     if k_google:
+        model_label = "Gemini 4 Hydrogen"
+        try:
+            import dreaming as _dreaming
+            _, _, _, m_name = _dreaming.get_inference_provider()
+            if m_name:
+                model_label = m_name.replace("-", " ").title()
+        except Exception:
+            pass
         return {
             "provider": "gemini",
-            "label": "Gemini 2.5 Flash",
+            "label": model_label,
             "desc": "Cloud-API über Google Key",
             "mode": "api"
         }
@@ -186,6 +194,9 @@ def get_managed_daemons() -> List[Dict[str, Any]]:
             log_path = p.get("StandardOutPath")
             d_id = None
 
+            label = p.get("Label", os.path.basename(pfile).replace(".plist", ""))
+            work_dir = p.get("WorkingDirectory", "")
+
             if "dreaming.py" in args_str:
                 d_id = "groundsole-dreaming"
                 title = "🌙 Groundsole Dreaming (Konsolidierung)"
@@ -213,10 +224,20 @@ def get_managed_daemons() -> List[Dict[str, Any]]:
                     d_id = "workspace-backup"
                     title = "💾 Workspace- & Cloud-Backup"
                     desc = "Wöchentliche komprimierte Snapshot-Sicherung des Workspace."
+            elif "health_watchdog.py" in args_str:
+                d_id = "health-watchdog"
+                title = "🩺 Hintergrund-Wächter (Health Watchdog)"
+                desc = "Prüft alle Hintergrunddienste auf Abstürze und API-Fehler und meldet Ausfälle per macOS-Benachrichtigung."
+                if not log_path:
+                    log_path = os.path.expanduser("~/Library/Logs/groundsole_watchdog.log")
+            elif REPO_ROOT in args_str or REPO_ROOT == work_dir or "groundsole" in label.lower():
+                short_name = label.split(".")[-1] if "." in label else label
+                d_id = short_name
+                title = f"⚙️ {short_name}"
+                script_name = os.path.basename(args[-1]) if args else short_name
+                desc = f"Automatischer Hintergrunddienst ({script_name})."
             else:
                 continue
-
-            label = p.get("Label", os.path.basename(pfile).replace(".plist", ""))
 
             # launchctl Status prüfen
             is_active = False
@@ -235,6 +256,7 @@ def get_managed_daemons() -> List[Dict[str, Any]]:
             cal_hour = 9
             cal_minute = 0
             cal_weekday = None
+            cal_day = None
             schedule_display = "Nicht konfiguriert"
 
             if interval_sec:
@@ -251,14 +273,18 @@ def get_managed_daemons() -> List[Dict[str, Any]]:
                     cal_hour = cal_interval.get("Hour", 0)
                     cal_minute = cal_interval.get("Minute", 0)
                     cal_weekday = cal_interval.get("Weekday")
+                    cal_day = cal_interval.get("Day")
                 elif isinstance(cal_interval, list) and cal_interval:
                     cal_hour = cal_interval[0].get("Hour", 0)
                     cal_minute = cal_interval[0].get("Minute", 0)
                     cal_weekday = cal_interval[0].get("Weekday")
+                    cal_day = cal_interval[0].get("Day")
 
                 time_str = f"{cal_hour:02d}:{cal_minute:02d} Uhr"
                 weekday_names = {1: "Montag", 2: "Dienstag", 3: "Mittwoch", 4: "Donnerstag", 5: "Freitag", 6: "Samstag", 7: "Sonntag", 0: "Sonntag"}
-                if cal_weekday is not None and cal_weekday in weekday_names:
+                if cal_day is not None:
+                    schedule_display = f"Monatlich am {cal_day}. um {time_str}"
+                elif cal_weekday is not None and cal_weekday in weekday_names:
                     schedule_display = f"Jeden {weekday_names[cal_weekday]} um {time_str}"
                 else:
                     schedule_display = f"Täglich um {time_str}"
@@ -275,6 +301,7 @@ def get_managed_daemons() -> List[Dict[str, Any]]:
                 "calendar_hour": cal_hour,
                 "calendar_minute": cal_minute,
                 "calendar_weekday": cal_weekday,
+                "calendar_day": cal_day,
                 "schedule_display": schedule_display,
                 "status_text": read_log_info(log_path)
             })
@@ -977,6 +1004,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         every_x_min: (m) => `Alle ${m} Minuten`,
         every_x_hrs: (h, m) => `Alle ${h} Std. (${m} Min.)`,
         daily_at: (t) => `Täglich um ${t}`,
+        monthly_at: (day, t) => `Monatlich am ${day}. um ${t}`,
         every_day_at: (d, t) => `Jeden ${d} um ${t}`,
         sec_actions_title: "🚀 Sofort-Aktionen (Manuell auslösen)",
         sec_actions_sub: "Prozesse sofort gezielt starten, ohne auf die Zeitautomatik oder ein Chat-Kommando zu warten.",
@@ -1033,6 +1061,7 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         every_x_min: (m) => `Every ${m} minutes`,
         every_x_hrs: (h, m) => `Every ${h} hrs (${m} min)`,
         daily_at: (t) => `Daily at ${t}`,
+        monthly_at: (day, t) => `Monthly on day ${day} at ${t}`,
         every_day_at: (d, t) => `Every ${d} at ${t}`,
         sec_actions_title: "🚀 Immediate Actions (Manual Triggers)",
         sec_actions_sub: "Trigger processes on-demand without waiting for scheduled timers or chat commands.",
@@ -1143,6 +1172,9 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         return t.every_x_min(min);
       } else if (d.schedule_type === 'calendar') {
         const timeStr = `${String(d.calendar_hour).padStart(2,'0')}:${String(d.calendar_minute).padStart(2,'0')}`;
+        if (d.calendar_day !== null && d.calendar_day !== undefined) {
+          return t.monthly_at(d.calendar_day, timeStr);
+        }
         if (d.calendar_weekday !== null && d.calendar_weekday !== undefined && t.days[d.calendar_weekday]) {
           return t.every_day_at(t.days[d.calendar_weekday], timeStr);
         }

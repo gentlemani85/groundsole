@@ -58,8 +58,9 @@ Jede Regel in `STYLE_AND_GUARDRAILS.md` MUSS zwingend das folgende Standard-Form
 
 ### Gate 4: Token-Hygiene & Deterministischer Vollzug
 1. **Redundanz-Check:** Prüfe vor dem Hinzufügen, ob eine bestehende Regel bereits denselben Sachverhalt abdeckt und lediglich geschärft werden muss (Verhinderung von Regel-Doppelungen).
-2. **Längen-Audit:** `STYLE_AND_GUARDRAILS.md` ist Teil des Session-Startup-Budgets. Die Datei soll kompakt bleiben (Richtwert: unter 75 Zeilen).
-3. **Strikter Schutz manueller Edits:** Das Überschreiben der Datei via `write_to_file` ist streng verboten. Modifikationen erfolgen **ausnahmslos punktuell via `replace_file_content`**.
+2. **Negativ-Pruning-Check (Anti-Rosa-Elefant):** Streiche überflüssige Verneinungen sowie konkrete verbotene Beispielwörter, wenn das unerwünschte Verhalten bereits strukturell (z. B. durch Agenten-Wechsel oder Tool-Sperre) ausgeschlossen ist. Jedes genannte Verbot-Beispiel aktiviert das entsprechende Wortfeld in der Modell-Aufmerksamkeit und kostet unnötig Tokens.
+3. **Längen-Audit:** `STYLE_AND_GUARDRAILS.md` ist Teil des Session-Startup-Budgets. Die Datei soll kompakt bleiben (Richtwert: unter 75 Zeilen).
+4. **Strikter Schutz manueller Edits:** Das Überschreiben der Datei via `write_to_file` ist streng verboten. Modifikationen erfolgen **ausnahmslos punktuell via `replace_file_content`**.
 
 ---
 

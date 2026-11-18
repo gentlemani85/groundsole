@@ -67,8 +67,8 @@ def get_inference_provider() -> Tuple[str, Optional[str], Optional[str], Optiona
                 break
 
     if k_google:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={k_google}"
-        return ("gemini", k_google, url, "gemini-2.5-flash")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key={k_google}"
+        return ("gemini", k_google, url, "gemini-4-hydrogen")
 
     k_openrouter = os.environ.get("OPENROUTER_API_KEY")
     k_openai = os.environ.get("OPENAI_API_KEY")
@@ -198,7 +198,7 @@ def call_extraction_llm(turns_text: str) -> Optional[Dict[str, Any]]:
     prompt = EXTRACTION_PROMPT + "\n\n### ZU ANALYSIERENDER GESPRÄCHSABSCHNITT:\n" + turns_text
 
     if provider == "gemini":
-        models = [model, "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+        models = [model, "gemini-3.8-flash", "gemini-3.5-flash-lite"]
         for m in models:
             m_url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={key}"
             payload = {
