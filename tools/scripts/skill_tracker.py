@@ -38,7 +38,7 @@ SKILL_SIGNATURES = {
     "office-inspector": [r"office-inspector", r"office_inspector\.py"],
     "grounding-core": [r"grounding-core", r"epistemische Demarkation", r"via negativa"],
     "guardrails-sop": [r"guardrails-sop", r"STYLE_AND_GUARDRAILS\.md.*geändert"],
-    "space-sync": [r"space-sync", r"space_sync\.py"],
+    "folder-crystallizer": [r"folder-crystallizer", r"space-sync", r"space_sync\.py"],
     "inbox-triage": [r"inbox-triage", r"Inbox/"],
     "meta-zoom": [r"meta-zoom", r"Feldherrenhügel-Blick"],
     "neurawork-knoll": [r"neurawork-knoll", r"neurawork_vectors\.db"],

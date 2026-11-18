@@ -94,7 +94,7 @@ groundsole/
 │   ├── stream-archive/                # Sanitizes, signs, and freezes sessions into transcripts
 │   ├── memory-engine/                 # Autonomous memory persist, retrieval & dreaming engine
 │   ├── memory-recall/                 # Unified search across vectors, graph, facts & plaintext
-│   ├── space-sync/                    # Autonomous cognitive hub synchronizer for local files & spaces
+│   ├── folder-crystallizer/           # Autonomous cognitive hub crystallizer for local files & folders
 │   ├── grounding-core/                # Pure via-negativa epistemic demarcation & grounding shield
 │   ├── guardrails-sop/                # Standard operating procedure for constitutional governance
 │   ├── groundsole-onboarding/         # Cognitive onboarding & interactive tutorial

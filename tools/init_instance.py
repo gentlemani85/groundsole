@@ -137,7 +137,7 @@ def scaffold_instance(
         "document-export",
         "presentation-deck",
         "groundsole-onboarding",
-        "space-sync",
+        "folder-crystallizer",
         "mail-manager",
         "system-hygiene",
         "inbox-triage"

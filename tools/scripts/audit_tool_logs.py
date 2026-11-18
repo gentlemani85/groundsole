@@ -39,7 +39,7 @@ SKILL_SCRIPTS = {
     "presentation-deck": ["sync_slides.py"],
     "mail-manager": ["mail_helper.py"],
     "gmail-inbox-manager": ["mail_helper.py"],
-    "space-sync": ["space_sync.py"],
+    "folder-crystallizer": ["folder_crystallizer.py", "space_sync.py"],
     "office-inspector": ["office_inspector.py", "textutil"],
     "icloud-photo-gps-sorter": ["sort_icloud_photos.py", "photo_gps_sorter.py"]
 }

@@ -96,7 +96,7 @@ Remove-Item -Recurse -Force .temp_groundsole
 
 Nach diesem Schritt verfügt der Nutzer über:
 1. **Dauerhaftes Gedächtnis:** Kann sich an frühere Gespräche, Notizen und Vereinbarungen erinnern (`memory.py`, `memory_retriever.py`, `crystallize_memory.py`).
-2. **Ordner- & Sachgedächtnis (`space-sync`):** Erkennt automatisch Dokumente, Rechnungen und Verträge in deinen Fachordnern.
+2. **Ordner- & Sachgedächtnis (`folder-crystallizer`):** Erkennt automatisch Dokumente, Rechnungen und Verträge in deinen Fachordnern.
 3. **Automatische Archivierung (`export_session.py`):** Sichert und strukturiert Gespräche verlustfrei über alle Harnesses hinweg.
 4. **Lebensbereich- / Projekt-Cockpit:** Übersicht über Aufgaben, Finanzen und Ziele (`00_MEMORY/modules/`).
 5. **Erweiterbar nach Bedarf:** Zusätzliche Spezialwerkzeuge (wie PDF/Word-Export, 16:9-Präsentationen oder E-Mail-Assistenten) können jederzeit modular aus dem Erweiterungs-Katalog (`groundsole-extensions`) hinzugefügt werden.

@@ -94,7 +94,7 @@ groundsole/
 │   ├── stream-archive/                # Bereinigt, signiert und friert Chats in Transkripte ein
 │   ├── memory-engine/                 # Autonome Speicherpersistenz, Retrieval & Dreaming Engine
 │   ├── memory-recall/                 # Föderierte Suche über Vektoren, Graph, Fakten & Text
-│   ├── space-sync/                    # Autonomer Synchronisierer für lokale Dokumente & Fachräume
+│   ├── folder-crystallizer/           # Autonomer Kristallisierer für lokale Dokumente & Fachordner
 │   ├── grounding-core/                # Kognitives Schutzschild gegen Entitäts-Postulierungen & Bias
 │   ├── guardrails-sop/                # Standard Operating Procedure für Verfassungs- & Kernänderungen
 │   ├── groundsole-onboarding/         # Kognitives Onboarding & interaktives Tutorial
