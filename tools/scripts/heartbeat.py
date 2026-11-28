@@ -264,6 +264,7 @@ def check_core_integrity() -> Optional[str]:
         "scripts/memory_preinvocation_hook.py",
         "scripts/alerts_session_hook.py",
         "scripts/safety_pretool_hook.py",
+        "scripts/falsification_stop_hook.py",
         "scripts/check_cloud_sync.py",
         "scripts/heartbeat.py",
     ]

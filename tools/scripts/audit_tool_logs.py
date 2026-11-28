@@ -29,13 +29,12 @@ KNOWN_SKILLS = sorted([d for d in os.listdir(SKILLS_DIR) if os.path.isdir(os.pat
 # Mapping von Skills zu ihren deterministischen Skripten
 SKILL_SCRIPTS = {
     "book-ocr": ["ocr_book.swift", "ocr_book.py"],
-    "youtube-transcript": ["youtube_transcript.py", "check_kai_youtube.py"],
+    "youtube-transcript": ["youtube_transcript.py"],
     "stream-archive": ["crystallize_memory.py", "export_session.py", "export_hermes_session.py", "export_antigravity_session.py"],
     "memory-engine": ["memory.py", "crystallize_memory.py", "dreaming.py"],
     "memory-recall": ["memory.py search", "memory_retriever.py", "cognee_graph.py"],
     "system-hygiene": ["system_hygiene.py", "check_integrity.py", "cockpit.py"],
     "document-export": ["document_exporter.py", "export_doc.py"],
-    "isn-slide-deck": ["sync_slides.py"],
     "presentation-deck": ["sync_slides.py"],
     "mail-manager": ["mail_helper.py"],
     "gmail-inbox-manager": ["mail_helper.py"],

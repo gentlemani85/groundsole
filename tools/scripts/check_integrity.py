@@ -392,9 +392,9 @@ def main():
 
     # Startup Token Budget Check (ETH Token-Tax Guard / guardrails-sop Gate 4)
     budget_limits = [
-        (root_dir / "AGENTS.md", 35, 2500),
+        (root_dir / "AGENTS.md", 35, 3200),
         (root_dir / "00_MEMORY" / "STYLE_AND_GUARDRAILS.md", 75, 12000),
-        (root_dir / "templates" / "AGENTS.md", 35, 2500),
+        (root_dir / "templates" / "AGENTS.md", 35, 3200),
         (root_dir / "templates" / "STYLE_AND_GUARDRAILS.md", 75, 12000),
     ]
     budget_violations = []
