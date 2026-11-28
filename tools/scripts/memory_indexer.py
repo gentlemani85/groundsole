@@ -18,17 +18,44 @@ from typing import List, Dict, Tuple, Optional
 import numpy as np
 
 def find_workspace_root():
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    workspace_root = os.path.dirname(os.path.dirname(script_dir))
-    if os.path.exists(os.path.join(workspace_root, "00_MEMORY")):
-        return workspace_root
+    cur = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(5):
+        if os.path.exists(os.path.join(cur, "00_MEMORY")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
     if os.path.exists(os.path.join(os.getcwd(), "00_MEMORY")):
         return os.getcwd()
-    return workspace_root
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def resolve_vectors_dir(workspace_dir: str) -> str:
+    default_dir = os.path.join(workspace_dir, "00_MEMORY", "vectors")
+    cfg_path = os.path.join(workspace_dir, "00_MEMORY", "instance_config.json")
+    if os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            raw_vdir = cfg.get("vectors_dir")
+            if not raw_vdir and not os.path.exists(default_dir):
+                extra = cfg.get("extra_vector_dirs") or []
+                if extra:
+                    raw_vdir = extra[0]
+            if raw_vdir:
+                expanded = os.path.expandvars(os.path.expanduser(str(raw_vdir)))
+                if not os.path.isabs(expanded):
+                    expanded = os.path.join(workspace_dir, expanded)
+                return expanded
+        except Exception:
+            pass
+    return default_dir
+
 
 WORKSPACE_DIR = find_workspace_root()
 RAW_CHATS_DIR = os.path.join(WORKSPACE_DIR, "00_MEMORY", "transcripts")
-VECTORS_DIR = os.path.join(WORKSPACE_DIR, "00_MEMORY", "vectors")
+VECTORS_DIR = resolve_vectors_dir(WORKSPACE_DIR)
 # The vectors directory is created by init_db() on the first real write.
 # Creating it at import time would litter the resolved workspace on every
 # invocation, including `--help`.

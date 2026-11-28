@@ -64,3 +64,7 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
 - **Instanz-Konfiguration (`00_MEMORY/instance_config.json`):** Externe Vektor-Verzeichnisse (`extra_vector_dirs`) werden aus `memory_retriever.py` ausgelagert, damit das Skript bei Updates generisch bleibt.
 - **Robuste Workspace-Erkennung:** `heartbeat.py`, `check_cloud_sync.py` und die Hook-Skripte nutzen `find_workspace_root()` (suchen aufwärts nach `00_MEMORY/`), sodass sie auch aus Unterordnern zuverlässig laufen.
 - **Windows-Parität:** `safety_pretool_hook.py` blockiert zusätzlich PowerShell-/CMD-Löschbefehle (`Remove-Item`, `del`, `erase`, `rd`, `rmdir /s`).
+
+### Von `v0.4.2` / `v0.4.3` auf `v0.4.4`
+- **Nicht-Git-Instanzen:** `heartbeat.py` überspringt `git_daily_snapshot` automatisch, wenn kein `.git`-Verzeichnis vorliegt.
+- **Vollständige `instance_config.json`-Kopplung:** Auch `memory_indexer.py` und `system_hygiene.py` lesen `vectors_dir` / `extra_vector_dirs` direkt aus `00_MEMORY/instance_config.json`.

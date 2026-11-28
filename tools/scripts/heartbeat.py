@@ -323,7 +323,7 @@ def run_environment_checks(dry_run: bool = False) -> List[str]:
 
 def build_jobs() -> List[Dict[str, Any]]:
     py = sys.executable
-    return [
+    jobs = [
         {
             "id": "memory_buffer_sync",
             "cmd": [py, os.path.join(REPO_ROOT, "scripts", "memory_indexer.py"), "--scan-harness"],
@@ -367,20 +367,24 @@ def build_jobs() -> List[Dict[str, Any]]:
             "minute": 15,
             "timeout": 60,
         },
-        {
-            "id": "git_daily_snapshot",
-            "cmd": [
-                "sh",
-                "-c",
-                "git add -u && git add scripts/*.py .agents/hooks.json 00_MEMORY/DYNAMIC_STATE.md 00_MEMORY/STYLE_AND_GUARDRAILS.md 2>/dev/null || true; "
-                "if ! git diff --cached --quiet; then git commit -m \"auto-snapshot: $(date +%Y-%m-%d_%H:%M)\"; fi",
-            ],
-            "schedule": "daily",
-            "hour": 23,
-            "minute": 0,
-            "timeout": 60,
-        },
     ]
+    if os.path.isdir(os.path.join(REPO_ROOT, ".git")):
+        jobs.append(
+            {
+                "id": "git_daily_snapshot",
+                "cmd": [
+                    "sh",
+                    "-c",
+                    "git add -u && git add scripts/*.py .agents/hooks.json 00_MEMORY/DYNAMIC_STATE.md 00_MEMORY/STYLE_AND_GUARDRAILS.md 2>/dev/null || true; "
+                    "if ! git diff --cached --quiet; then git commit -m \"auto-snapshot: $(date +%Y-%m-%d_%H:%M)\"; fi",
+                ],
+                "schedule": "daily",
+                "hour": 23,
+                "minute": 0,
+                "timeout": 60,
+            }
+        )
+    return jobs
 
 
 def is_job_due(job: Dict[str, Any], job_state: Dict[str, Any], now: datetime) -> bool:

@@ -11,6 +11,7 @@ Führt deterministische Caching- und Integritätsprüfungen aus:
 5. Meldet eventuelle Fehler optional per Desktop-Benachrichtigung (macOS).
 """
 
+import json
 import os
 import re
 import shutil
@@ -143,8 +144,26 @@ def audit_and_sync_vector_indices() -> int:
     if not all_transcripts:
         return 0
 
+    db_paths = list(memory_dir.rglob("*.db"))
+    cfg_path = memory_dir / "instance_config.json"
+    if cfg_path.exists():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            raw_dirs = []
+            if cfg.get("vectors_dir"):
+                raw_dirs.append(cfg["vectors_dir"])
+            raw_dirs.extend(cfg.get("extra_vector_dirs") or [])
+            for raw_dir in raw_dirs:
+                expanded = Path(os.path.expandvars(os.path.expanduser(str(raw_dir))))
+                if not expanded.is_absolute():
+                    expanded = WORKSPACE_DIR / expanded
+                if expanded.is_dir():
+                    db_paths.extend(expanded.glob("*.db"))
+        except Exception:
+            pass
+
     indexed_files = set()
-    for db in memory_dir.rglob("*.db"):
+    for db in set(db_paths):
         try:
             with sqlite3.connect(str(db)) as conn:
                 rows = conn.execute("SELECT filename FROM indexed_files").fetchall()
