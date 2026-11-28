@@ -89,12 +89,13 @@ def _windows_process_running(exe_name: str) -> bool:
         res = subprocess.run(
             ["tasklist", "/NH", "/FI", f"IMAGENAME eq {exe_name}"],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=5,
             check=False,
             **kwargs,
         )
-        return exe_name.lower() in res.stdout.lower()
+        return exe_name.lower() in (res.stdout or "").lower()
     except Exception:
         return False
 

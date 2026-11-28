@@ -156,8 +156,34 @@ def query_langmem(keywords: List[str], seen_keys: set) -> List[Tuple[str, str, s
     return results
 
 
+def save_antigravity_ls_state() -> None:
+    """Sichert lokal Adresse/CSRF-Token des laufenden Antigravity Language Servers."""
+    addr = os.environ.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
+    token = os.environ.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()
+    if not addr or not token:
+        return
+    try:
+        state_dir = os.path.join(REPO_ROOT, "00_MEMORY", "state")
+        os.makedirs(state_dir, exist_ok=True)
+        ls_file = os.path.join(state_dir, "antigravity_ls.json")
+        data = {
+            "address": addr,
+            "csrf_token": token,
+            "project_id": os.environ.get("ANTIGRAVITY_PROJECT_ID", "").strip(),
+        }
+        tmp = ls_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        if os.name == "posix":
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, ls_file)
+    except Exception:
+        pass
+
+
 def main() -> None:
     try:
+        save_antigravity_ls_state()
         raw = sys.stdin.read()
         if not raw.strip():
             print("{}")

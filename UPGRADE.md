@@ -35,6 +35,7 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
    - `python scripts/check_integrity.py`
    - `python scripts/check_cloud_sync.py`
    - `python scripts/heartbeat.py --dry-run`
+   - `python scripts/verify_upgrade.py` *(Pflicht-Gate: bricht mit Exit-Code 1 ab, falls offene Setup-Entscheidungen wie `relay.setup_completed` oder Windows-Hook-Pfade noch fehlen)*
    - Erst wenn alle Prüfungen fehlerfrei durchlaufen, die lokale `version.json` auf die Zielversion anheben.
 
 ---
@@ -75,3 +76,8 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
 - **UX-Hygiene im Selbsterhalt:** Benutzerfreundlichkeit und lautlose Hintergrundausführung als festes Prinzip in `01_CORE_PRINCIPLES_AND_SSOT.md`, `templates/STYLE_AND_GUARDRAILS.md` und `skills/system-hygiene/SKILL.md` verankert.
 - **Schutz der Grundarchitektur (`ask`-Gate):** `safety_pretool_hook.py` verlangt bei Änderungen an Kern-Dateien (`AGENTS.md`, `00_MEMORY/STYLE_AND_GUARDRAILS.md`, `.agents/hooks.json`, `00_MEMORY/instance_config.json`, `scripts/*.py`) eine explizite Nutzer-Freigabe (`ask`); `skills/guardrails-sop/SKILL.md` trägt nun einen verbindlichen `CRITICAL`-Trigger.
 - **Multi-Peer Relay-Bridge (`scripts/relay_bridge.py` & `skills/relay-bridge/`):** Asynchroner, pro Kontakt konfigurierbarer Briefkasten über geteilte Sync-Ordner (iCloud, Google Drive, OneDrive) mit 30-Minuten-Rate-Limit und lokalem Antigravity-Wakeup (`CreateConversation` via `antigravity_ls.json` oder Fallback in `00_MEMORY/alerts/`).
+
+### Von `v0.4.5` auf `v0.4.6`
+- **Deterministisches Upgrade-Gate (`scripts/verify_upgrade.py`):** Pflichtprüfung vor dem `version.json`-Bump; erzwingt u. a. die aktive Nutzer-Klärung von `relay.setup_completed` in `00_MEMORY/instance_config.json` und prüft unter Windows die `.agents/hooks.json`-Pfade.
+- **Wöchentlicher Groundsole-Update-Check:** `heartbeat.py` prüft bei Instanzen (überspringt automatisch, wenn `00_FRAMEWORK/` oder `skip_update_check: true` vorliegt) wöchentlich auf neue GitHub-Releases und meldet sie über `00_MEMORY/alerts/auto_groundsole_update.md`.
+- **Windows-UTF-8- & Hook-Härtung:** `check_cloud_sync.py` dekodiert `tasklist`-Ausgaben fehlertolerant (`encoding="utf-8", errors="replace"`), `safety_pretool_hook.py` erzwingt UTF-8-Streams unter Windows, und `memory_preinvocation_hook.py` sichert `antigravity_ls.json` zusätzlich bei jedem Prompt.

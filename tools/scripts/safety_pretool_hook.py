@@ -86,6 +86,12 @@ def snapshot_file(path: str) -> None:
 
 def main() -> None:
     try:
+        if sys.platform == "win32":
+            try:
+                sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+                sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
         raw = sys.stdin.read()
         if not raw.strip():
             print(json.dumps({"decision": "allow"}))

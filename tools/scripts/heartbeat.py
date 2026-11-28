@@ -393,6 +393,16 @@ def build_jobs() -> List[Dict[str, Any]]:
             "minute": 15,
             "timeout": 60,
         },
+        {
+            "id": "groundsole_update_check",
+            "cmd": [py, os.path.abspath(__file__), "--check-groundsole-update"],
+            "schedule": "weekly",
+            "weekday": 0,
+            "hour": 10,
+            "minute": 0,
+            "timeout": 20,
+            "optional": True,
+        },
     ]
     if os.path.isdir(os.path.join(REPO_ROOT, ".git")):
         jobs.append(
@@ -523,15 +533,73 @@ def _run_git_snapshot() -> int:
     return 0
 
 
+def _parse_semver(v: str) -> Tuple[int, ...]:
+    try:
+        return tuple(int(p) for p in v.strip().lstrip("v").split("."))
+    except Exception:
+        return (0,)
+
+
+def _check_groundsole_update() -> int:
+    """Prüft wöchentlich bei Instanzen (nicht im Upstream-Labor), ob ein Groundsole-Update vorliegt."""
+    if os.path.isdir(os.path.join(REPO_ROOT, "00_FRAMEWORK")):
+        return 0
+    cfg_path = os.path.join(MEMORY_DIR, "instance_config.json")
+    if os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                if json.load(f).get("skip_update_check"):
+                    return 0
+        except Exception:
+            pass
+
+    local_ver_file = os.path.join(REPO_ROOT, "version.json")
+    if not os.path.exists(local_ver_file):
+        return 0
+    try:
+        with open(local_ver_file, "r", encoding="utf-8") as f:
+            local_data = json.load(f)
+        local_ver = str(local_data.get("installed_version") or local_data.get("version") or "0.0.0")
+    except Exception:
+        return 0
+
+    import urllib.request
+    url = "https://raw.githubusercontent.com/gentlemani85/groundsole/main/version.json"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Groundsole-Heartbeat"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            remote_data = json.loads(resp.read().decode("utf-8"))
+        remote_ver = str(remote_data.get("version") or "0.0.0")
+    except Exception:
+        return 0
+
+    if _parse_semver(remote_ver) > _parse_semver(local_ver):
+        sync_auto_alert(
+            "auto_groundsole_update.md",
+            (
+                f"**Neues Groundsole-Update verfügbar: `v{remote_ver}` (aktuell: `v{local_ver}`)**\n"
+                f"- Repository: {remote_data.get('repository', 'https://github.com/gentlemani85/groundsole')}\n"
+                f"- Hinweis: Nach `UPGRADE.md` aktualisieren und anschließend `scripts/verify_upgrade.py` ausführen."
+            ),
+            dry_run=False,
+        )
+    else:
+        sync_auto_alert("auto_groundsole_update.md", None, dry_run=False)
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Zentraler Groundsole Heartbeat")
     parser.add_argument("--dry-run", action="store_true", help="Nur anzeigen, was fällig wäre")
     parser.add_argument("--check-only", action="store_true", help="Nur Umgebungs- und Überlebensprüfungen ausführen")
     parser.add_argument("--git-snapshot", action="store_true", help="Nur täglichen Git-Auto-Snapshot ausführen")
+    parser.add_argument("--check-groundsole-update", action="store_true", help="Wöchentliche Prüfung auf neue Groundsole-Version")
     args = parser.parse_args()
 
     if args.git_snapshot:
         sys.exit(_run_git_snapshot())
+    if args.check_groundsole_update:
+        sys.exit(_check_groundsole_update())
 
     lock_fp = open(LOCK_FILE, "w")
     if fcntl is not None:
