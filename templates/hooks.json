@@ -1,0 +1,37 @@
+{
+  "system-alerts": {
+    "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "python3 ../scripts/alerts_session_hook.py",
+        "timeout": 3
+      }
+    ]
+  },
+  "memory-auto-recall": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "python3 ../scripts/memory_preinvocation_hook.py",
+        "timeout": 3
+      }
+    ]
+  },
+  "file-safety-guard": {
+    "enabled": true,
+    "PreToolUse": [
+      {
+        "matcher": "run_command|edit_file|write_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ../scripts/safety_pretool_hook.py",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
