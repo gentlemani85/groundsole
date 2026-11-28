@@ -31,7 +31,20 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Optional
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
+def find_workspace_root() -> Path:
+    cur = Path(__file__).resolve().parent
+    for _ in range(5):
+        if (cur / "00_MEMORY").is_dir():
+            return cur
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    if (Path.cwd() / "00_MEMORY").is_dir():
+        return Path.cwd().resolve()
+    return Path(__file__).resolve().parent.parent
+
+
+REPO_ROOT = find_workspace_root()
 MAX_SYNC_STALE_HOURS = 48
 
 

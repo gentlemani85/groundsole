@@ -29,7 +29,21 @@ try:
 except ImportError:
     fcntl = None  # Windows-Fallback ohne fcntl
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def find_workspace_root() -> str:
+    cur = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(5):
+        if os.path.isdir(os.path.join(cur, "00_MEMORY")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    if os.path.isdir(os.path.join(os.getcwd(), "00_MEMORY")):
+        return os.getcwd()
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+REPO_ROOT = find_workspace_root()
 MEMORY_DIR = os.path.join(REPO_ROOT, "00_MEMORY")
 ALERTS_DIR = os.path.join(MEMORY_DIR, "alerts")
 STATE_DIR = os.path.join(MEMORY_DIR, "state")

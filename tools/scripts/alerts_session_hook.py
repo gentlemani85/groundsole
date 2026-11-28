@@ -14,7 +14,21 @@ import sys
 from datetime import datetime
 from typing import Optional
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def find_workspace_root() -> str:
+    cur = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(5):
+        if os.path.isdir(os.path.join(cur, "00_MEMORY")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    if os.path.isdir(os.path.join(os.getcwd(), "00_MEMORY")):
+        return os.getcwd()
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+REPO_ROOT = find_workspace_root()
 ALERTS_DIR = os.path.join(REPO_ROOT, "00_MEMORY", "alerts")
 STATE_FILE = os.path.join(REPO_ROOT, "00_MEMORY", "state", "heartbeat_state.json")
 HEARTBEAT_MAX_AGE_HOURS = 4.0

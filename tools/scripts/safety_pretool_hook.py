@@ -18,11 +18,26 @@ import sys
 import tempfile
 from datetime import datetime
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def find_workspace_root() -> str:
+    cur = os.path.dirname(os.path.abspath(__file__))
+    for _ in range(5):
+        if os.path.isdir(os.path.join(cur, "00_MEMORY")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    if os.path.isdir(os.path.join(os.getcwd(), "00_MEMORY")):
+        return os.getcwd()
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+REPO_ROOT = find_workspace_root()
 REPO_NAME = os.path.basename(REPO_ROOT)
 SNAPSHOT_DIR = os.path.expanduser("~/.gemini/backups/pre_edit_snapshots")
 HARD_DELETE_RE = re.compile(
-    r"(?:^|[;&|\s(])(?:rm|unlink|rmdir)\s|shutil\.rmtree|os\.(?:remove|unlink)\("
+    r"(?:^|[;&|\s(])(?:rm|unlink|rmdir|del|erase|rd|ri|Remove-Item)\s|shutil\.rmtree|os\.(?:remove|unlink)\(",
+    re.IGNORECASE,
 )
 
 

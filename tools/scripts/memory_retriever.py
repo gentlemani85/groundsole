@@ -7,6 +7,7 @@ Searches across all sealed epoch shards (archive_*.db) and active working databa
 import os
 import sys
 import glob
+import json
 import sqlite3
 import argparse
 import numpy as np
@@ -14,21 +15,44 @@ from typing import List, Dict, Tuple, Optional
 
 def find_workspace_root():
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    workspace_root = os.path.dirname(os.path.dirname(script_dir))
-    if os.path.exists(os.path.join(workspace_root, "00_MEMORY")):
-        return workspace_root
+    cur = script_dir
+    for _ in range(5):
+        if os.path.exists(os.path.join(cur, "00_MEMORY")):
+            return cur
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
     if os.path.exists(os.path.join(os.getcwd(), "00_MEMORY")):
         return os.getcwd()
-    return workspace_root
+    return os.path.dirname(os.path.dirname(script_dir))
 
 WORKSPACE_DIR = find_workspace_root()
 VECTORS_DIR = os.path.join(WORKSPACE_DIR, "00_MEMORY", "vectors")
+INSTANCE_CONFIG_PATH = os.path.join(WORKSPACE_DIR, "00_MEMORY", "instance_config.json")
 MODEL_NAME = "jinaai/jina-embeddings-v2-base-de"
 
 def discover_databases() -> List[str]:
-    if not os.path.exists(VECTORS_DIR):
-        return []
-    raw_dbs = sorted(glob.glob(os.path.join(VECTORS_DIR, "*.db")))
+    search_dirs = []
+    if os.path.exists(VECTORS_DIR):
+        search_dirs.append(VECTORS_DIR)
+
+    if os.path.exists(INSTANCE_CONFIG_PATH):
+        try:
+            with open(INSTANCE_CONFIG_PATH, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            for raw_dir in cfg.get("extra_vector_dirs", []):
+                expanded = os.path.expandvars(os.path.expanduser(str(raw_dir)))
+                if not os.path.isabs(expanded):
+                    expanded = os.path.join(WORKSPACE_DIR, expanded)
+                if os.path.exists(expanded):
+                    search_dirs.append(expanded)
+        except Exception:
+            pass
+
+    raw_dbs = []
+    for d in search_dirs:
+        raw_dbs.extend(glob.glob(os.path.join(d, "*.db")))
     return sorted(list(set(os.path.realpath(f) for f in raw_dbs)))
 
 def cosine_similarity(a: np.ndarray, b: np.ndarray) -> np.ndarray:

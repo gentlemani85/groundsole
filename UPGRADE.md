@@ -1,0 +1,66 @@
+# Groundsole Upgrade & Self-Repair Guide (`UPGRADE.md`)
+
+Diese Datei ist die **verbindliche Steueranweisung für KI-Agenten**, wenn eine bestehende Groundsole-Instanz auf eine neuere Core-Version aktualisiert wird.  
+Anders als `tools/init_instance.py` (reine Neuinstallation) darf ein Upgrade **niemals** gewachsene Nutzerdaten, persönliche Regeln oder instanzspezifische Anpassungen blind überschreiben.
+
+---
+
+## 1. Grundprinzip: Drei-Zonen-Schutz
+
+Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein:
+
+| Zone | Beispiele | Verhalten beim Upgrade |
+| :--- | :--- | :--- |
+| **Zone 1: Unantastbar (Never Overwrite)** | `00_MEMORY/DYNAMIC_STATE.md`, `00_MEMORY/transcripts/`, `00_MEMORY/modules/`, `00_MEMORY/*.db`, `00_MEMORY/vectors/`, `00_MEMORY/instance_config.json`, persönliche/Extension-Skills | **Niemals überschreiben oder löschen.** |
+| **Zone 2: Chirurgisch abgleichen (Merge)** | `AGENTS.md`, `00_MEMORY/STYLE_AND_GUARDRAILS.md`, `.agents/hooks.json` | Vorher-Sicherung anlegen; bestehende Instanz-Klauseln und lokale Pfade erhalten; nur neue Core-Regeln oder neue Hook-Einträge punktuell ergänzen. |
+| **Zone 3: Deterministisch aktualisieren (Replace)** | Generische Core-Skripte in `scripts/` (sofern nicht lokal gepatcht) und Core-Skills in `.agents/skills/` | Vorher-Diff prüfen! Falls ein Skript früher lokal gepatcht wurde (z. B. feste Pfade), diese Pfade zuerst nach `00_MEMORY/instance_config.json` auslagern und erst dann das generische Skript übernehmen. |
+
+---
+
+## 2. Verbindlicher Ablauf eines Upgrades
+
+1. **Bestandsaufnahme (Read-Only):**
+   - Lokale `version.json` (oder `.gemini/config/`), `00_MEMORY/STYLE_AND_GUARDRAILS.md` und `00_MEMORY/DYNAMIC_STATE.md` lesen.
+   - Prüfen, ob Governance-Regeln eine Rücksprache mit dem System-Architekten verlangen; bei geschützten Regeln zuerst Freigabe einholen oder einen konkreten Änderungsvorschlag vorlegen.
+2. **Sicherung vor Eingriff:**
+   - Vor jeder Änderung an Zone-2/3-Dateien Kopien in `~/.gemini/backups/pre_edit_snapshots/` (oder `.bak`) ablegen.
+3. **Migrationen nach Versionssprung prüfen (siehe Abschnitt 3):**
+   - Nur die für den jeweiligen Versionssprung relevanten Punkte anwenden.
+4. **Plattform- & Pfad-Anpassung (macOS / Linux / Windows):**
+   - In `.agents/hooks.json` niemals blind `python3` stehen lassen, falls das System Windows nutzt oder eine dedizierte `.local/venv` existiert: immer den realen Interpreter-Pfad eintragen (z. B. `~/.local/venv/bin/python3` unter macOS/Linux bzw. `%USERPROFILE%\.local\venv\Scripts\python.exe` unter Windows).
+   - Prüfen, ob der Hintergrund-Heartbeat (`scripts/heartbeat.py`) im OS-Scheduler (`launchd` auf macOS, `systemd`/`cron` auf Linux, Task Scheduler auf Windows) alle 30 Minuten aktiv ist.
+5. **Deterministische Verifikation vor Abschluss:**
+   - `python -m py_compile scripts/*.py`
+   - `python scripts/check_integrity.py`
+   - `python scripts/check_cloud_sync.py`
+   - `python scripts/heartbeat.py --dry-run`
+   - Erst wenn alle Prüfungen fehlerfrei durchlaufen, die lokale `version.json` auf die Zielversion anheben.
+
+---
+
+## 3. Migrations-Log (Changelog nach Versionen)
+
+### Von `v0.2.x` auf `v0.3.x`
+- **Veraltete Startdateien:** `00_MEMORY/index.md` und `00_MEMORY/LOAD_ORDER.md` entfallen zugunsten der *Minimal Core Triad* (`AGENTS.md`, `00_MEMORY/STYLE_AND_GUARDRAILS.md`, `00_MEMORY/DYNAMIC_STATE.md`). Bestehende Dateien nach Rücksprache nach `00_MEMORY/archive_legacy/` verschieben, nicht hart löschen.
+- **Skript-Ablage (SSOT):** Frühere Pfade unter `.gemini/config/scripts/` werden nach `scripts/` konsolidiert.
+- **Umbenennungen:**
+  - Skill `space-sync` → `folder-crystallizer`
+  - Session-Exporter `export_antigravity_session.py` / `export_hermes_session.py` → `export_session.py`
+- **Erweiterungen (Extensions):** Anwendungs-Skills (Dokumenten-Export, Präsentationen, Mail, OCR, Scraper) gehören in `groundsole-extensions`, nicht in den Core.
+
+### Von `v0.3.x` auf `v0.4.0`
+- **Selbsterhalt-Orchestrierung:** `scripts/heartbeat.py` übernimmt die zentrale Taktung von Hintergrund-Jobs, Festplatten-, Backup-, Inbox- und Kern-Integritätsprüfungen (inkl. Git-Auto-Heal).
+- **Cloud-Sync-Überwachung:** `scripts/check_cloud_sync.py` prüft täglich OS-unabhängig aktive Sync-Dienste (iCloud Drive, Google Drive, OneDrive, Dropbox, Nextcloud, Syncthing).
+- **Runtime-Hooks (`.agents/hooks.json`):**
+  - `alerts_session_hook.py` (`SessionStart`: System-Postfach `00_MEMORY/alerts/` + Heartbeat-Totmann-Prüfung)
+  - `memory_preinvocation_hook.py` (`PreInvocation`: LangMem FTS5 Auto-Recall + 400-KB-Kontext-Bremse)
+  - `safety_pretool_hook.py` (`PreToolUse`: Lösch-Schutz + Vorher-Snapshots vor Datei-Edits)
+
+### Von `v0.4.0` auf `v0.4.1`
+- **Falsification-Gate:** Neuer Core-Skill `.agents/skills/falsification-gate/SKILL.md` sowie deterministischer Stop-Hook `scripts/falsification_stop_hook.py` (in `.agents/hooks.json` unter `falsification-stop-gate`).
+- **Token-Budget & Zero-PII:** Startup-Limit für `AGENTS.md` in `check_integrity.py` auf `3200` Bytes angepasst.
+
+### Von `v0.4.1` auf `v0.4.2`
+- **Instanz-Konfiguration (`00_MEMORY/instance_config.json`):** Externe Vektor-Verzeichnisse (`extra_vector_dirs`) werden aus `memory_retriever.py` ausgelagert, damit das Skript bei Updates generisch bleibt.
+- **Robuste Workspace-Erkennung:** `heartbeat.py`, `check_cloud_sync.py` und die Hook-Skripte nutzen `find_workspace_root()` (suchen aufwärts nach `00_MEMORY/`), sodass sie auch aus Unterordnern zuverlässig laufen.
+- **Windows-Parität:** `safety_pretool_hook.py` blockiert zusätzlich PowerShell-/CMD-Löschbefehle (`Remove-Item`, `del`, `erase`, `rd`, `rmdir /s`).
