@@ -30,10 +30,36 @@ def find_workspace_root() -> str:
 
 REPO_ROOT = find_workspace_root()
 ALERTS_DIR = os.path.join(REPO_ROOT, "00_MEMORY", "alerts")
-STATE_FILE = os.path.join(REPO_ROOT, "00_MEMORY", "state", "heartbeat_state.json")
+STATE_DIR = os.path.join(REPO_ROOT, "00_MEMORY", "state")
+STATE_FILE = os.path.join(STATE_DIR, "heartbeat_state.json")
+LS_STATE_FILE = os.path.join(STATE_DIR, "antigravity_ls.json")
 HEARTBEAT_MAX_AGE_HOURS = 4.0
 MAX_CHARS_PER_ALERT = 1000
 MAX_ALERTS = 10
+
+
+def save_antigravity_ls_state() -> None:
+    """Sichert lokal Adresse/CSRF-Token des laufenden Antigravity Language Servers."""
+    addr = os.environ.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
+    token = os.environ.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()
+    if not addr or not token:
+        return
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        data = {
+            "address": addr,
+            "csrf_token": token,
+            "project_id": os.environ.get("ANTIGRAVITY_PROJECT_ID", "").strip(),
+            "updated_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        tmp = LS_STATE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        if os.name == "posix":
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, LS_STATE_FILE)
+    except Exception:
+        pass
 
 
 def check_heartbeat_alive() -> Optional[str]:
@@ -70,6 +96,7 @@ def check_heartbeat_alive() -> Optional[str]:
 def main() -> None:
     try:
         _ = sys.stdin.read()
+        save_antigravity_ls_state()
 
         blocks = []
         hb_warning = check_heartbeat_alive()

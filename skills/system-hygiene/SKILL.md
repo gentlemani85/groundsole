@@ -44,7 +44,10 @@ When triggered, execute the following audit routine deterministically:
 - **Contradiction & Drift Scan:** Verify that state in domain modules (`modules/`) aligns with recent transcripts and agreements.
 - **Strict Read-Only Guardrail:** The agent MUST NOT modify or overwrite memory modules during this audit. All findings and recommended corrections are compiled into `00_MEMORY/HYGIENE_REPORT.md` (or presented in chat) for human review and approval.
 
-### 5. Status Summary
+### 5. User-Friendliness & Silent Background Execution
+- Verify that background automation (`heartbeat.py`, hooks, OS schedulers) executes silently without visible console/terminal popups (on Windows: `pythonw.exe` in Task Scheduler and `CREATE_NO_WINDOW` in all `subprocess` calls) and that user-facing outputs stay clean and friction-free.
+
+### 6. Status Summary
 Output a concise status report:
 - 🟢 Cleaned files & reclaimed storage
 - 🟢 Link integrity & SSOT pointer verification (`check_integrity.py`)

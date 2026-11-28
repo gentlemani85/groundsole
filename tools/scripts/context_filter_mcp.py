@@ -197,6 +197,7 @@ def execute_command_filtered(command, cwd=None, query=None, max_lines=DEFAULT_MA
     max_lines = int(max_lines or DEFAULT_MAX_LINES)
 
     try:
+        win_kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}
         proc = subprocess.run(
             command,
             shell=True,
@@ -204,7 +205,8 @@ def execute_command_filtered(command, cwd=None, query=None, max_lines=DEFAULT_MA
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            errors="replace"
+            errors="replace",
+            **win_kwargs,
         )
         output = proc.stdout or ""
         exit_code = proc.returncode

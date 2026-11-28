@@ -68,6 +68,7 @@ Groundsole rejects brittle, hardcoded environment paths.
 A cognitive system deteriorates if obsolete working artifacts and zombie sessions accumulate unchecked.
 * **Entropy Reduction as a Core Duty:** Digital hygiene is not about disk bytes, but about cognitive clarity and minimizing retrieval latency. Unconsolidated scratch files, abandoned branches, and duplicate embeddings degrade system focus.
 * **Zero-Loss Consolidation:** Once a session's insights and dialogue are safely verified in persistent long-term memory (`00_MEMORY/transcripts/` and vector storage), transient harness containers and temporary artifacts must be systematically cleaned up.
+* **Silent, User-Friendly Execution (UX Hygiene):** Self-preservation and background automation must remain invisible and non-intrusive to the user. Background jobs, OS schedulers, and runtime hooks must execute silently without popping up terminal/console windows (e.g., using `pythonw.exe` and `CREATE_NO_WINDOW` on Windows) or causing unnecessary UI interruptions. Frictionless usability for the human user is a first-class invariant of system hygiene.
 
 ---
 

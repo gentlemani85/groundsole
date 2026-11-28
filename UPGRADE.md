@@ -28,7 +28,8 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
    - Nur die für den jeweiligen Versionssprung relevanten Punkte anwenden.
 4. **Plattform- & Pfad-Anpassung (macOS / Linux / Windows):**
    - In `.agents/hooks.json` niemals blind `python3` stehen lassen, falls das System Windows nutzt oder eine dedizierte `.local/venv` existiert: immer den realen Interpreter-Pfad eintragen (z. B. `~/.local/venv/bin/python3` unter macOS/Linux bzw. `%USERPROFILE%\.local\venv\Scripts\python.exe` unter Windows).
-   - Prüfen, ob der Hintergrund-Heartbeat (`scripts/heartbeat.py`) im OS-Scheduler (`launchd` auf macOS, `systemd`/`cron` auf Linux, Task Scheduler auf Windows) alle 30 Minuten aktiv ist.
+   - Prüfen, ob der Hintergrund-Heartbeat (`scripts/heartbeat.py`) im OS-Scheduler (`launchd` auf macOS, `systemd`/`cron` auf Linux, Task Scheduler auf Windows) alle 30 Minuten aktiv ist. **Wichtig unter Windows:** Im Task Scheduler zwingend `pythonw.exe` (z. B. `%USERPROFILE%\.local\venv\Scripts\pythonw.exe`) statt `python.exe` eintragen, damit beim Taktstart kein schwarzes `cmd.exe`-Fenster aufpoppt.
+   - **Multi-Peer Relay einrichten (optional):** Den Nutzer fragen, ob und mit welchen Kontakten (`peers`) Nachrichten ausgetauscht werden sollen und welcher geteilte Sync-Ordner (iCloud, Google Drive, OneDrive, Syncthing) pro Kontakt genutzt wird; dies in `00_MEMORY/instance_config.json` unter `relay` hinterlegen.
 5. **Deterministische Verifikation vor Abschluss:**
    - `python -m py_compile scripts/*.py`
    - `python scripts/check_integrity.py`
@@ -68,3 +69,9 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
 ### Von `v0.4.2` / `v0.4.3` auf `v0.4.4`
 - **Nicht-Git-Instanzen:** `heartbeat.py` überspringt `git_daily_snapshot` automatisch, wenn kein `.git`-Verzeichnis vorliegt.
 - **Vollständige `instance_config.json`-Kopplung:** Auch `memory_indexer.py` und `system_hygiene.py` lesen `vectors_dir` / `extra_vector_dirs` direkt aus `00_MEMORY/instance_config.json`.
+
+### Von `v0.4.4` auf `v0.4.5`
+- **Unsichtbare Hintergrundausführung unter Windows:** Alle Hintergrund-Skripte (`heartbeat.py`, `check_cloud_sync.py`, `system_hygiene.py`, `context_filter_mcp.py`, `export_session.py`) setzen unter Windows `CREATE_NO_WINDOW` für Subprozesse; `heartbeat.py` bevorzugt `pythonw.exe` und führt `git_daily_snapshot` OS-unabhängig ohne `sh` aus. Bei bestehenden Windows-Instanzen im Task Scheduler sicherstellen, dass `heartbeat.py` über `pythonw.exe` gestartet wird.
+- **UX-Hygiene im Selbsterhalt:** Benutzerfreundlichkeit und lautlose Hintergrundausführung als festes Prinzip in `01_CORE_PRINCIPLES_AND_SSOT.md`, `templates/STYLE_AND_GUARDRAILS.md` und `skills/system-hygiene/SKILL.md` verankert.
+- **Schutz der Grundarchitektur (`ask`-Gate):** `safety_pretool_hook.py` verlangt bei Änderungen an Kern-Dateien (`AGENTS.md`, `00_MEMORY/STYLE_AND_GUARDRAILS.md`, `.agents/hooks.json`, `00_MEMORY/instance_config.json`, `scripts/*.py`) eine explizite Nutzer-Freigabe (`ask`); `skills/guardrails-sop/SKILL.md` trägt nun einen verbindlichen `CRITICAL`-Trigger.
+- **Multi-Peer Relay-Bridge (`scripts/relay_bridge.py` & `skills/relay-bridge/`):** Asynchroner, pro Kontakt konfigurierbarer Briefkasten über geteilte Sync-Ordner (iCloud, Google Drive, OneDrive) mit 30-Minuten-Rate-Limit und lokalem Antigravity-Wakeup (`CreateConversation` via `antigravity_ls.json` oder Fallback in `00_MEMORY/alerts/`).

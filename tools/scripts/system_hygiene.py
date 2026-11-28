@@ -181,12 +181,13 @@ def audit_and_sync_vector_indices() -> int:
     if not indexer_script.exists():
         return 0
 
+    win_kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}
     synced_count = 0
     for filename in missing:
         file_path = transcripts_dir / filename
         try:
             print(f"⚡ Vektor-Audit: Indiziere fehlendes Transkript: {filename}...")
-            subprocess.run([sys.executable, str(indexer_script), "--file", str(file_path)], check=True)
+            subprocess.run([sys.executable, str(indexer_script), "--file", str(file_path)], check=True, **win_kwargs)
             synced_count += 1
         except Exception as e:
             print(f"⚠️ Vektor-Audit fehlgeschlagen für {filename}: {e}")
@@ -249,7 +250,8 @@ def run_hygiene() -> None:
         integrity_script = TOOLS_SCRIPTS_DIR / "check_integrity.py"
 
     if integrity_script.exists():
-        res = subprocess.run([sys.executable, str(integrity_script)], capture_output=True, text=True)
+        win_kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}
+        res = subprocess.run([sys.executable, str(integrity_script)], capture_output=True, text=True, **win_kwargs)
         if res.returncode == 0:
             print(f"[{timestamp}] ✅ Integritätsprüfung bestanden.")
         else:

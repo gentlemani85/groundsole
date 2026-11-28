@@ -39,6 +39,29 @@ HARD_DELETE_RE = re.compile(
     r"(?:^|[;&|\s(])(?:rm|unlink|rmdir|del|erase|rd|ri|Remove-Item)\s|shutil\.rmtree|os\.(?:remove|unlink)\(",
     re.IGNORECASE,
 )
+PROTECTED_EXACT_RELPATHS = {
+    "AGENTS.md",
+    "00_MEMORY/STYLE_AND_GUARDRAILS.md",
+    ".agents/hooks.json",
+    "00_MEMORY/instance_config.json",
+}
+
+
+def is_protected_core_file(path: str) -> bool:
+    """Prüft, ob eine Datei zur geschützten Groundsole-Grundarchitektur gehört."""
+    if not path:
+        return False
+    norm = os.path.abspath(path).replace("\\", "/")
+    root_norm = os.path.abspath(REPO_ROOT).replace("\\", "/").rstrip("/")
+    if norm.startswith(root_norm + "/"):
+        rel = norm[len(root_norm) + 1 :]
+    else:
+        rel = norm.lstrip("/")
+    if rel in PROTECTED_EXACT_RELPATHS:
+        return True
+    if rel.startswith("scripts/") and rel.endswith(".py"):
+        return True
+    return False
 
 
 def is_tmp_only_rm(cmd: str) -> bool:
@@ -96,6 +119,21 @@ def main() -> None:
             path = args.get("Path", "") or ""
             if path and os.path.isfile(path):
                 snapshot_file(path)
+                if is_protected_core_file(path):
+                    print(
+                        json.dumps(
+                            {
+                                "decision": "ask",
+                                "reason": (
+                                    f"Geschützte Grundarchitektur-Datei ({os.path.basename(path)}) soll geändert werden "
+                                    "(Vorher-Kopie wurde gesichert). Projektfakten gehören nach 00_MEMORY/DYNAMIC_STATE.md, "
+                                    "Workflows nach .agents/skills/."
+                                ),
+                            },
+                            ensure_ascii=False,
+                        )
+                    )
+                    return
                 if name == "write_file" and args.get("Overwrite") is True:
                     ext = os.path.splitext(path)[1].lower()
                     if ext not in (".py", ".json"):

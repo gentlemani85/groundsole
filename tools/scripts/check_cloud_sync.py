@@ -85,12 +85,14 @@ def _pgrep(pattern: str, exact: bool = False) -> bool:
 
 def _windows_process_running(exe_name: str) -> bool:
     try:
+        kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if platform.system() == "Windows" else {}
         res = subprocess.run(
             ["tasklist", "/NH", "/FI", f"IMAGENAME eq {exe_name}"],
             capture_output=True,
             text=True,
             timeout=5,
             check=False,
+            **kwargs,
         )
         return exe_name.lower() in res.stdout.lower()
     except Exception:

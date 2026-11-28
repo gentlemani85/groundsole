@@ -1,3 +1,11 @@
 {
-  "extra_vector_dirs": []
+  "extra_vector_dirs": [],
+  "relay": {
+    "enabled": false,
+    "self_id": "owner",
+    "auto_wake_antigravity": true,
+    "model": "flash",
+    "rate_limit_minutes": 30,
+    "peers": {}
+  }
 }

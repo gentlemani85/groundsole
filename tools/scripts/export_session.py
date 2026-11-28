@@ -330,7 +330,8 @@ def export_session(
                 venv_py = "/Users/emanuel/.local/venv/bin/python3"
                 py_bin = venv_py if os.path.exists(venv_py) else sys.executable
                 print("💎 Starte nachgelagerte Kristallisation...")
-                subprocess.run([py_bin, cryst_script, "--transcript", output_path], check=True)
+                win_kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}
+                subprocess.run([py_bin, cryst_script, "--transcript", output_path], check=True, **win_kwargs)
             except Exception as exc:
                 print(f"⚠️ Kristallisation konnte nicht ausgeführt werden: {exc}")
 

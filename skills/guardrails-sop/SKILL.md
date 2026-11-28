@@ -1,6 +1,6 @@
 ---
 name: guardrails-sop
-description: "Standard Operating Procedure (SOP) zur verfassungskonformen Bearbeitung, Erweiterung und Schärfung der Groundsole-Kerndokumente (STYLE_AND_GUARDRAILS.md, DYNAMIC_STATE.md, AGENTS.md, CORE_PRINCIPLES)."
+description: "CRITICAL: MUST be triggered vor jeder Bearbeitung von STYLE_AND_GUARDRAILS.md, DYNAMIC_STATE.md, AGENTS.md, CORE_PRINCIPLES sowie beim Anlegen oder Schärfen von Skills (.agents/skills/*/SKILL.md). Verhindert Rule-Creep und vage Skill-Trigger."
 version: 1.0.0
 author: Emanuel Gössler
 tags: [groundsole, governance, guardrails, sop, architecture, rules]

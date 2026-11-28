@@ -211,6 +211,23 @@ def check_inbox_stale() -> Optional[str]:
     )
 
 
+def _win_no_window_kwargs() -> Dict[str, Any]:
+    """Verhindert auf Windows das Aufpoppen sichtbarer cmd.exe-Konsolenfenster."""
+    if platform.system() == "Windows":
+        return {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)}
+    return {}
+
+
+def _preferred_python_executable() -> str:
+    """Bevorzugt unter Windows pythonw.exe (ohne Konsolenfenster), falls vorhanden."""
+    py = sys.executable
+    if platform.system() == "Windows" and py.lower().endswith("python.exe"):
+        pyw = py[:-10] + "pythonw.exe"
+        if os.path.exists(pyw):
+            return pyw
+    return py
+
+
 def _try_git_restore(relpath: str) -> bool:
     """Stellt eine beschädigte oder fehlende Kern-Datei aus dem letzten Git-Commit wieder her."""
     try:
@@ -220,6 +237,7 @@ def _try_git_restore(relpath: str) -> bool:
             timeout=10,
             capture_output=True,
             text=True,
+            **_win_no_window_kwargs(),
         )
         return proc.returncode == 0
     except Exception:
@@ -322,7 +340,7 @@ def run_environment_checks(dry_run: bool = False) -> List[str]:
 
 
 def build_jobs() -> List[Dict[str, Any]]:
-    py = sys.executable
+    py = _preferred_python_executable()
     jobs = [
         {
             "id": "memory_buffer_sync",
@@ -338,6 +356,14 @@ def build_jobs() -> List[Dict[str, Any]]:
             "schedule": "interval",
             "interval_seconds": 7200,
             "timeout": 120,
+            "optional": True,
+        },
+        {
+            "id": "relay_poll",
+            "cmd": [py, os.path.join(REPO_ROOT, "scripts", "relay_bridge.py"), "poll"],
+            "schedule": "interval",
+            "interval_seconds": 1800,
+            "timeout": 30,
             "optional": True,
         },
         {
@@ -372,12 +398,7 @@ def build_jobs() -> List[Dict[str, Any]]:
         jobs.append(
             {
                 "id": "git_daily_snapshot",
-                "cmd": [
-                    "sh",
-                    "-c",
-                    "git add -u && git add scripts/*.py .agents/hooks.json 00_MEMORY/DYNAMIC_STATE.md 00_MEMORY/STYLE_AND_GUARDRAILS.md 2>/dev/null || true; "
-                    "if ! git diff --cached --quiet; then git commit -m \"auto-snapshot: $(date +%Y-%m-%d_%H:%M)\"; fi",
-                ],
+                "cmd": [py, os.path.abspath(__file__), "--git-snapshot"],
                 "schedule": "daily",
                 "hour": 23,
                 "minute": 0,
@@ -448,6 +469,7 @@ def run_job(job: Dict[str, Any], log_dir: str) -> Tuple[bool, str]:
             timeout=job["timeout"],
             capture_output=True,
             text=True,
+            **_win_no_window_kwargs(),
         )
         with open(log_path, "a", encoding="utf-8") as lf:
             lf.write(f"\n=== {datetime.now().isoformat()} (rc={proc.returncode}) ===\n")
@@ -466,11 +488,50 @@ def run_job(job: Dict[str, Any], log_dir: str) -> Tuple[bool, str]:
         return False, f"Ausführungsfehler: {e}"
 
 
+def _run_git_snapshot() -> int:
+    """Führt den täglichen Git-Auto-Snapshot OS-unabhängig ohne Shell-Aufruf aus."""
+    if not os.path.isdir(os.path.join(REPO_ROOT, ".git")):
+        return 0
+    kw = _win_no_window_kwargs()
+    subprocess.run(["git", "add", "-u"], cwd=REPO_ROOT, capture_output=True, text=True, check=False, **kw)
+    candidates = [
+        os.path.join(".agents", "hooks.json"),
+        os.path.join("00_MEMORY", "DYNAMIC_STATE.md"),
+        os.path.join("00_MEMORY", "STYLE_AND_GUARDRAILS.md"),
+    ]
+    scripts_dir = os.path.join(REPO_ROOT, "scripts")
+    if os.path.isdir(scripts_dir):
+        for name in os.listdir(scripts_dir):
+            if name.endswith(".py"):
+                candidates.append(os.path.join("scripts", name))
+    existing = [p for p in candidates if os.path.exists(os.path.join(REPO_ROOT, p))]
+    if existing:
+        subprocess.run(["git", "add", "--", *existing], cwd=REPO_ROOT, capture_output=True, text=True, check=False, **kw)
+
+    diff_proc = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=REPO_ROOT, capture_output=True, check=False, **kw)
+    if diff_proc.returncode != 0:
+        stamp = datetime.now().strftime("%Y-%m-%d_%H:%M")
+        commit_proc = subprocess.run(
+            ["git", "commit", "-m", f"auto-snapshot: {stamp}"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+            **kw,
+        )
+        return commit_proc.returncode
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Zentraler Groundsole Heartbeat")
     parser.add_argument("--dry-run", action="store_true", help="Nur anzeigen, was fällig wäre")
     parser.add_argument("--check-only", action="store_true", help="Nur Umgebungs- und Überlebensprüfungen ausführen")
+    parser.add_argument("--git-snapshot", action="store_true", help="Nur täglichen Git-Auto-Snapshot ausführen")
     args = parser.parse_args()
+
+    if args.git_snapshot:
+        sys.exit(_run_git_snapshot())
 
     lock_fp = open(LOCK_FILE, "w")
     if fcntl is not None:
