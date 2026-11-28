@@ -91,7 +91,35 @@ def _resolve_peer_dir(peer_cfg: Any) -> Optional[str]:
         return None
     if not raw:
         return None
-    return os.path.abspath(os.path.expanduser(raw))
+    expanded = os.path.expanduser(raw)
+    if not os.path.isabs(expanded):
+        expanded = os.path.join(REPO_ROOT, expanded)
+    return os.path.abspath(expanded)
+
+
+def _is_cloud_synced_path(path: str) -> Tuple[bool, str]:
+    """Prüft heuristisch, ob ein Pfad in einem bekannten Cloud-Sync-Verzeichnis liegt."""
+    real_norm = os.path.realpath(path).replace("\\", "/").lower()
+    markers = [
+        ("com~apple~clouddocs", "iCloud Drive"),
+        ("iclouddrive", "iCloud Drive"),
+        ("onedrive", "OneDrive"),
+        ("google drive", "Google Drive"),
+        ("googledrive", "Google Drive"),
+        ("my drive", "Google Drive"),
+        ("meine ablage", "Google Drive"),
+        ("dropbox", "Dropbox"),
+        ("nextcloud", "Nextcloud"),
+        ("syncthing", "Syncthing"),
+    ]
+    for marker, label in markers:
+        if marker in real_norm:
+            return True, label
+    home_norm = os.path.expanduser("~").replace("\\", "/").lower().rstrip("/")
+    for mac_sub in ("/documents/", "/desktop/"):
+        if real_norm.startswith(home_norm + mac_sub):
+            return True, "iCloud/Dokumente (prüfen ob Sync aktiv)"
+    return False, "Kein bekannter Cloud-Sync-Pfad"
 
 
 def _parse_frontmatter(text: str) -> Tuple[Dict[str, str], str]:
@@ -241,6 +269,14 @@ def cmd_poll() -> int:
         seen_dirs.append(shared_dir)
 
         inbox = os.path.join(shared_dir, f"to_{self_id}")
+        os.makedirs(shared_dir, exist_ok=True)
+        hs_file = os.path.join(shared_dir, f"handshake_{self_id}.json")
+        if not os.path.exists(hs_file):
+            try:
+                with open(hs_file, "w", encoding="utf-8") as hf:
+                    json.dump({"peer": self_id, "updated_at": datetime.now().isoformat(timespec="seconds")}, hf)
+            except Exception:
+                pass
         if not os.path.isdir(inbox):
             continue
 
@@ -284,6 +320,35 @@ def cmd_poll() -> int:
     return 0
 
 
+def cmd_status() -> int:
+    cfg = load_relay_config()
+    if not cfg.get("enabled"):
+        print("Relay: deaktiviert (relay.enabled=false in 00_MEMORY/instance_config.json)")
+        return 0
+    self_id = (cfg.get("self_id") or "").strip()
+    peers = cfg.get("peers") or {}
+    print(f"Relay aktiv als '{self_id}' (Rate-Limit: {cfg.get('rate_limit_minutes', 30)} Min.)")
+    for peer_id, peer_cfg in peers.items():
+        shared_dir = _resolve_peer_dir(peer_cfg)
+        if not shared_dir:
+            print(f"  - {peer_id}: FEHLER (kein shared_dir)")
+            continue
+        exists = os.path.isdir(shared_dir)
+        synced, provider = _is_cloud_synced_path(shared_dir)
+        hs_peer = os.path.exists(os.path.join(shared_dir, f"handshake_{peer_id}.json"))
+        processed_seen = os.path.isdir(os.path.join(shared_dir, "processed", self_id)) and bool(
+            os.listdir(os.path.join(shared_dir, "processed", self_id))
+        )
+        verified = hs_peer or processed_seen
+        print(
+            f"  - {peer_id}: dir={'OK' if exists else 'FEHLT'} | "
+            f"sync={'OK (' + provider + ')' if synced else 'WARNUNG (' + provider + ')'} | "
+            f"handshake={'VERIFIED' if verified else 'UNVERIFIED (noch kein Sync-Kontakt vom Peer)'} | "
+            f"pfad={shared_dir}"
+        )
+    return 0
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Groundsole Multi-Peer Relay Bridge")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -295,6 +360,7 @@ def main() -> None:
     p_send.add_argument("--file", help="Alternativ Pfad zu einer Markdown-Datei")
 
     sub.add_parser("poll", help="Posteingänge aller konfigurierten Peers prüfen")
+    sub.add_parser("status", help="Sync-Pfad und Handshake-Status aller Peers prüfen")
 
     args = parser.parse_args()
     if args.action == "send":
@@ -308,6 +374,8 @@ def main() -> None:
         sys.exit(cmd_send(args.to, args.subject, body))
     elif args.action == "poll":
         sys.exit(cmd_poll())
+    elif args.action == "status":
+        sys.exit(cmd_status())
 
 
 if __name__ == "__main__":
