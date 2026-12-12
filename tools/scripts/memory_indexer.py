@@ -13,9 +13,22 @@ import sqlite3
 import hashlib
 import json
 import argparse
+import contextlib
+import tempfile
+import time
 from datetime import datetime
 from typing import List, Dict, Tuple, Optional
 import numpy as np
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 def find_workspace_root():
     cur = os.path.dirname(os.path.abspath(__file__))
@@ -63,6 +76,109 @@ DB_PATH = os.path.join(VECTORS_DIR, "memory_active.db")
 BUFFER_DB_PATH = os.path.join(VECTORS_DIR, "memory_buffer.db")
 
 MODEL_NAME = "jinaai/jina-embeddings-v2-base-de"
+MAX_CHUNK_CHARS = 1500
+MAX_EMBED_CHARS = 2000
+LOCK_TIMEOUT_SECONDS = 300
+
+
+def _get_total_ram_gb() -> Optional[float]:
+    """Detects physical system RAM in GB across macOS, Linux, and Windows."""
+    try:
+        if hasattr(os, "sysconf"):
+            pages = os.sysconf("SC_PHYS_PAGES")
+            page_size = os.sysconf("SC_PAGE_SIZE")
+            if pages > 0 and page_size > 0:
+                return (pages * page_size) / (1024 ** 3)
+        elif sys.platform == "win32":
+            import ctypes
+            kb = ctypes.c_ulonglong(0)
+            if ctypes.windll.kernel32.GetPhysicallyInstalledSystemMemory(ctypes.byref(kb)):
+                return kb.value / (1024 ** 2)
+    except Exception:
+        pass
+    return None
+
+
+def get_safe_batch_size() -> int:
+    """Returns a conservative FastEmbed batch size to prevent swap storms on 8 GB hosts."""
+    ram_gb = _get_total_ram_gb()
+    if ram_gb is not None and ram_gb <= 9.0:
+        return 16
+    return 32
+
+
+def _slice_oversized_text(text: str, max_chars: int = MAX_CHUNK_CHARS) -> List[str]:
+    """Splits oversized single paragraphs without blank lines at line/word boundaries."""
+    if len(text) <= max_chars:
+        return [text]
+    slices: List[str] = []
+    remaining = text
+    while len(remaining) > max_chars:
+        cut = remaining.rfind("\n", 0, max_chars)
+        if cut < max_chars // 2:
+            cut = remaining.rfind(" ", 0, max_chars)
+        if cut < max_chars // 2:
+            cut = max_chars
+        part = remaining[:cut].strip()
+        if part:
+            slices.append(part)
+        remaining = remaining[cut:].strip()
+    if remaining:
+        slices.append(remaining)
+    return slices
+
+
+@contextlib.contextmanager
+def indexer_lock(timeout_s: int = LOCK_TIMEOUT_SECONDS):
+    """Serializes memory_indexer runs per workspace so ONNX models never load concurrently."""
+    ws_hash = hashlib.md5(WORKSPACE_DIR.encode("utf-8")).hexdigest()[:8]
+    lock_path = os.path.join(tempfile.gettempdir(), f"groundsole_memory_indexer_{ws_hash}.lock")
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    acquired = False
+    waited_msg = False
+    deadline = time.monotonic() + timeout_s
+    try:
+        while True:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    acquired = True
+                    break
+                elif msvcrt is not None:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    acquired = True
+                    break
+                else:
+                    acquired = True
+                    break
+            except (BlockingIOError, OSError):
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        f"Timed out ({timeout_s}s) waiting for memory_indexer lock ({lock_path})."
+                    )
+                if not waited_msg:
+                    print("⏳ Another memory_indexer process is running – waiting for lock...", flush=True)
+                    waited_msg = True
+                time.sleep(0.5)
+        try:
+            os.ftruncate(fd, 0)
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.write(fd, f"{os.getpid()}\n".encode("utf-8"))
+        except Exception:
+            pass
+        yield
+    finally:
+        if acquired:
+            try:
+                if fcntl is not None:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                elif msvcrt is not None:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            except Exception:
+                pass
+        os.close(fd)
 
 def init_db(db_path: str = DB_PATH):
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
@@ -145,8 +261,12 @@ def parse_transcript(filepath: str) -> Tuple[Dict, List[Dict]]:
         body = s["content"]
         if not body:
             continue
-        max_chunk_chars = 1500
-        paragraphs = body.split("\n\n")
+        max_chunk_chars = MAX_CHUNK_CHARS
+        paragraphs: List[str] = []
+        for raw_p in body.split("\n\n"):
+            raw_p_strip = raw_p.strip()
+            if raw_p_strip:
+                paragraphs.extend(_slice_oversized_text(raw_p_strip, max_chunk_chars))
         current_chunk = []
         current_len = 0
 
@@ -185,8 +305,8 @@ def index_file(filepath: str, embedding_model, db_path: str = DB_PATH) -> int:
     if not chunks:
         return 0
 
-    texts_to_embed = [c["content"] for c in chunks]
-    embeddings = list(embedding_model.embed(texts_to_embed))
+    texts_to_embed = [c["content"][:MAX_EMBED_CHARS] for c in chunks]
+    embeddings = list(embedding_model.embed(texts_to_embed, batch_size=get_safe_batch_size()))
 
     conn = sqlite3.connect(db_path)
     c = conn.cursor()
@@ -716,10 +836,10 @@ def scan_active_harness(db_path: str = BUFFER_DB_PATH):
     model = TextEmbedding(model_name=MODEL_NAME)
 
     texts_to_embed = [
-        f"[{c['title']} | Speaker: {c['speaker']} | Date: {c['date_str']}]\n{c['content']}"
+        f"[{c['title']} | Speaker: {c['speaker']} | Date: {c['date_str']}]\n{c['content']}"[:MAX_EMBED_CHARS]
         for c in new_chunks
     ]
-    embeddings = list(model.embed(texts_to_embed, batch_size=64))
+    embeddings = list(model.embed(texts_to_embed, batch_size=get_safe_batch_size()))
 
     for chunk, emb in zip(new_chunks, embeddings):
         emb_blob = np.array(emb, dtype=np.float32).tobytes()
@@ -749,43 +869,48 @@ def main():
                         help="Mirror open chat turns from every detected harness into memory_buffer.db")
     args = parser.parse_args()
 
-    if args.scan_harness:
-        scan_active_harness()
-        return
-
     try:
-        from fastembed import TextEmbedding
-    except ImportError:
-        print("❌ fastembed is not installed. Please install it in your venv: pip install fastembed numpy")
+        with indexer_lock():
+            if args.scan_harness:
+                scan_active_harness()
+                return
+
+            try:
+                from fastembed import TextEmbedding
+            except ImportError:
+                print("❌ fastembed is not installed. Please install it in your venv: pip install fastembed numpy")
+                sys.exit(1)
+
+            print(f"Loading embedding model: {MODEL_NAME}...")
+            model = TextEmbedding(model_name=MODEL_NAME)
+
+            if args.file:
+                fpath = os.path.abspath(args.file)
+                print(f"Indexing single file: {fpath}")
+                count = index_file(fpath, model)
+                print(f"✅ Indexed {count} chunks for {os.path.basename(fpath)}")
+            else:
+                files = sorted(glob.glob(os.path.join(RAW_CHATS_DIR, "*.md")))
+                print(f"Found {len(files)} transcripts in {RAW_CHATS_DIR}")
+                init_db(DB_PATH)
+                conn = sqlite3.connect(DB_PATH)
+                c = conn.cursor()
+                indexed = {row[0]: row[1] for row in c.execute("SELECT filename, file_hash FROM indexed_files").fetchall()}
+                conn.close()
+
+                updated_count = 0
+                for f in files:
+                    fname = os.path.basename(f)
+                    curr_hash = get_file_hash(f)
+                    if fname not in indexed or indexed[fname] != curr_hash:
+                        print(f"Processing: {fname}")
+                        c_count = index_file(f, model)
+                        updated_count += 1
+
+                print(f"✅ Processing complete. {updated_count} files indexed/updated.")
+    except TimeoutError as exc:
+        print(f"❌ {exc}", file=sys.stderr)
         sys.exit(1)
-
-    print(f"Loading embedding model: {MODEL_NAME}...")
-    model = TextEmbedding(model_name=MODEL_NAME)
-
-    if args.file:
-        fpath = os.path.abspath(args.file)
-        print(f"Indexing single file: {fpath}")
-        count = index_file(fpath, model)
-        print(f"✅ Indexed {count} chunks for {os.path.basename(fpath)}")
-    else:
-        files = sorted(glob.glob(os.path.join(RAW_CHATS_DIR, "*.md")))
-        print(f"Found {len(files)} transcripts in {RAW_CHATS_DIR}")
-        init_db(DB_PATH)
-        conn = sqlite3.connect(DB_PATH)
-        c = conn.cursor()
-        indexed = {row[0]: row[1] for row in c.execute("SELECT filename, file_hash FROM indexed_files").fetchall()}
-        conn.close()
-
-        updated_count = 0
-        for f in files:
-            fname = os.path.basename(f)
-            curr_hash = get_file_hash(f)
-            if fname not in indexed or indexed[fname] != curr_hash:
-                print(f"Processing: {fname}")
-                c_count = index_file(f, model)
-                updated_count += 1
-
-        print(f"✅ Processing complete. {updated_count} files indexed/updated.")
 
 if __name__ == "__main__":
     main()

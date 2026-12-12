@@ -16,6 +16,7 @@ import json
 import os
 import platform
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -55,6 +56,23 @@ MIN_FREE_DISK_PCT = 10.0
 INBOX_STALE_DAYS = 7
 ANTIGRAVITY_BACKUP_MAX_AGE_HOURS = 48
 WORKSPACE_BACKUP_MAX_AGE_DAYS = 10
+PROCESS_MAX_RUNTIME_SECONDS = 1800
+PROCESS_MAX_RSS_MB = 1536.0
+ORPHAN_KILL_RSS_MB = 2560.0
+ORPHAN_KILL_RUNTIME_SECONDS = 3600
+BATCH_SCRIPT_MARKERS = (
+    "memory_indexer.py",
+    "crystallize_memory.py",
+    "dreaming.py",
+    "export_session.py",
+    "system_hygiene.py",
+)
+LONG_LIVED_EXCLUSIONS = (
+    "heartbeat.py",
+    "cockpit.py",
+    "context_filter_mcp.py",
+    "email_mcp_server.py",
+)
 
 
 def get_log_dir() -> str:
@@ -323,12 +341,163 @@ def check_core_integrity() -> Optional[str]:
     return None
 
 
+def _parse_etime_seconds(etime: str) -> Optional[float]:
+    """Parst ps-etime (`MM:SS`, `HH:MM:SS`, `DD-HH:MM:SS`) in Sekunden."""
+    try:
+        days = 0
+        rest = etime.strip()
+        if "-" in rest:
+            d_part, rest = rest.split("-", 1)
+            days = int(d_part)
+        parts = [int(p) for p in rest.split(":")]
+        if len(parts) == 2:
+            return days * 86400 + parts[0] * 60 + parts[1]
+        if len(parts) == 3:
+            return days * 86400 + parts[0] * 3600 + parts[1] * 60 + parts[2]
+    except Exception:
+        pass
+    return None
+
+
+def _list_workspace_python_processes() -> List[Dict[str, Any]]:
+    """Listet laufende Python-Prozesse mit Bezug zu diesem Workspace (macOS/Linux/Windows)."""
+    procs: List[Dict[str, Any]] = []
+    system = platform.system()
+    self_pid = os.getpid()
+    try:
+        if system in ("Darwin", "Linux"):
+            res = subprocess.run(
+                ["ps", "-eo", "pid,etime,rss,command"],
+                capture_output=True, text=True, timeout=5, check=False,
+            )
+            for line in res.stdout.splitlines()[1:]:
+                parts = line.strip().split(None, 3)
+                if len(parts) < 4:
+                    continue
+                try:
+                    pid = int(parts[0])
+                    rss_kb = int(parts[2])
+                except ValueError:
+                    continue
+                if pid == self_pid:
+                    continue
+                cmd = parts[3]
+                exe = cmd.split()[0].lower() if cmd.split() else ""
+                if "python" not in exe:
+                    continue
+                if REPO_ROOT not in cmd and not any(m in cmd for m in BATCH_SCRIPT_MARKERS):
+                    continue
+                runtime_s = _parse_etime_seconds(parts[1]) or 0.0
+                procs.append({
+                    "pid": pid,
+                    "runtime_s": runtime_s,
+                    "rss_mb": rss_kb / 1024.0,
+                    "cmd": cmd,
+                })
+        elif system == "Windows":
+            ps_cmd = (
+                "Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' } | "
+                "Select-Object ProcessId,CreationDate,WorkingSetSize,CommandLine | ConvertTo-Json -Compress"
+            )
+            res = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_cmd],
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+                timeout=10, check=False, **_win_no_window_kwargs(),
+            )
+            raw = res.stdout.strip()
+            if raw:
+                data = json.loads(raw)
+                items = data if isinstance(data, list) else [data]
+                now_ts = time.time()
+                for item in items:
+                    pid = int(item.get("ProcessId") or 0)
+                    cmd = str(item.get("CommandLine") or "")
+                    if not pid or pid == self_pid:
+                        continue
+                    if REPO_ROOT.lower() not in cmd.lower() and not any(m in cmd for m in BATCH_SCRIPT_MARKERS):
+                        continue
+                    rss_mb = float(item.get("WorkingSetSize") or 0) / (1024.0 ** 2)
+                    runtime_s = 0.0
+                    cdate = str(item.get("CreationDate") or "")
+                    if cdate.startswith("/Date(") and cdate.endswith(")/"):
+                        try:
+                            ms = int(cdate[6:-2].split("+")[0].split("-")[0])
+                            runtime_s = max(0.0, now_ts - (ms / 1000.0))
+                        except Exception:
+                            pass
+                    procs.append({
+                        "pid": pid,
+                        "runtime_s": runtime_s,
+                        "rss_mb": rss_mb,
+                        "cmd": cmd,
+                    })
+    except Exception:
+        pass
+    return procs
+
+
+def _terminate_process(pid: int) -> bool:
+    """Beendet einen verwaisten/überlaufenden Batch-Prozess sauber."""
+    try:
+        if platform.system() == "Windows":
+            res = subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"],
+                capture_output=True, timeout=5, check=False, **_win_no_window_kwargs(),
+            )
+            return res.returncode == 0
+        os.kill(pid, signal.SIGTERM)
+        return True
+    except Exception:
+        return False
+
+
+def check_runaway_processes(dry_run: bool = False) -> Optional[str]:
+    """Überwacht laufende Workspace-Python-Prozesse auf Laufzeit- und RAM-Ausreißer."""
+    findings: List[str] = []
+    for proc in _list_workspace_python_processes():
+        pid = proc["pid"]
+        runtime_s = proc["runtime_s"]
+        rss_mb = proc["rss_mb"]
+        cmd = proc["cmd"]
+        is_long_lived = any(excl in cmd for excl in LONG_LIVED_EXCLUSIONS)
+        is_batch = any(m in cmd for m in BATCH_SCRIPT_MARKERS)
+
+        over_ram = rss_mb > PROCESS_MAX_RSS_MB
+        over_time = (not is_long_lived) and (runtime_s > PROCESS_MAX_RUNTIME_SECONDS)
+        if not (over_ram or over_time):
+            continue
+
+        killed = False
+        should_kill = is_batch and (
+            rss_mb >= ORPHAN_KILL_RSS_MB
+            or (runtime_s >= ORPHAN_KILL_RUNTIME_SECONDS and rss_mb >= PROCESS_MAX_RSS_MB)
+        )
+        if should_kill and not dry_run:
+            killed = _terminate_process(pid)
+
+        short_cmd = cmd if len(cmd) <= 120 else cmd[:117] + "..."
+        action = "🛑 Schutz-Abbruch ausgeführt (SIGTERM)" if killed else "⚠️ Überwachungswarnung"
+        findings.append(
+            f"- **PID {pid}** ({action}): {rss_mb:.0f} MB RAM, "
+            f"{runtime_s / 60.0:.1f} min Laufzeit – `{short_cmd}`"
+        )
+
+    if findings:
+        return (
+            "**Prozess- & RAM-Wächter ausgelöst**\n"
+            f"Schwellenwerte: > {PROCESS_MAX_RUNTIME_SECONDS // 60} min Laufzeit oder > {PROCESS_MAX_RSS_MB:.0f} MB RAM.\n"
+            + "\n".join(findings)
+        )
+    return None
+
+
 def run_environment_checks(dry_run: bool = False) -> List[str]:
     checks = [
         ("auto_disk_space.md", check_disk_space),
         ("auto_backup_status.md", check_backup_and_location),
         ("auto_inbox_stale.md", check_inbox_stale),
         ("auto_core_integrity.md", check_core_integrity),
+        ("auto_process_watchdog.md", lambda: check_runaway_processes(dry_run=dry_run)),
     ]
     new_alerts: List[str] = []
     for alert_file, fn in checks:
