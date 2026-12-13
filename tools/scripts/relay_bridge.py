@@ -16,8 +16,10 @@ OneDrive, Syncthing) pro Kontakt (Peer).
 import argparse
 import json
 import os
+import platform
 import re
 import shutil
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -134,6 +136,45 @@ def _parse_frontmatter(text: str) -> Tuple[Dict[str, str], str]:
             k, v = line.split(":", 1)
             meta[k.strip().lower()] = v.strip().strip('"').strip("'")
     return meta, parts[2].strip()
+
+
+def save_antigravity_ls_state() -> bool:
+    """Sichert Adresse/CSRF-Token des Antigravity Language Servers aus der Shell-Umgebung."""
+    addr = os.environ.get("ANTIGRAVITY_LS_ADDRESS", "").strip()
+    token = os.environ.get("ANTIGRAVITY_CSRF_TOKEN", "").strip()
+    if not addr or not token:
+        return False
+    try:
+        os.makedirs(STATE_DIR, exist_ok=True)
+        data = {
+            "address": addr,
+            "csrf_token": token,
+            "project_id": os.environ.get("ANTIGRAVITY_PROJECT_ID", "").strip(),
+        }
+        tmp = LS_STATE_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        if os.name == "posix":
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, LS_STATE_FILE)
+        return True
+    except Exception:
+        return False
+
+
+def _notify_desktop(title: str, message: str) -> None:
+    """Sendet eine native Desktop-Benachrichtigung bei Relay-Fallback (macOS / Linux)."""
+    system = platform.system()
+    short_msg = message.replace('"', "'").replace("\n", " ")[:200]
+    short_title = title.replace('"', "'")[:80]
+    try:
+        if system == "Darwin":
+            script = f'display notification "{short_msg}" with title "{short_title}"'
+            subprocess.run(["osascript", "-e", script], timeout=5, capture_output=True)
+        elif system == "Linux" and shutil.which("notify-send"):
+            subprocess.run(["notify-send", short_title, short_msg], timeout=5, capture_output=True)
+    except Exception:
+        pass
 
 
 def try_wake_antigravity(alert_filename: str, sender: str, subject: str, model: str = "flash") -> Tuple[bool, str]:
@@ -311,8 +352,11 @@ def cmd_poll() -> int:
                 if auto_wake:
                     woke, detail = try_wake_antigravity(alert_name, sender, subject, model=model)
                     status = "Antigravity geweckt" if woke else f"Fallback Alert ({detail})"
+                    if not woke:
+                        _notify_desktop(f"Relay von {sender}", subject)
                     print(f"[Relay] {fname} von {sender} -> {status}")
                 else:
+                    _notify_desktop(f"Relay von {sender}", subject)
                     print(f"[Relay] {fname} von {sender} -> in 00_MEMORY/alerts/ abgelegt")
             except Exception as e:
                 print(f"[Relay] Fehler bei {fname}: {e}", file=sys.stderr)
@@ -350,6 +394,7 @@ def cmd_status() -> int:
 
 
 def main() -> None:
+    save_antigravity_ls_state()
     parser = argparse.ArgumentParser(description="Groundsole Multi-Peer Relay Bridge")
     sub = parser.add_subparsers(dest="action", required=True)
 

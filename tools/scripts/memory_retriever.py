@@ -155,4 +155,9 @@ def main():
         print(content_preview)
 
 if __name__ == "__main__":
+    try:
+        from relay_bridge import save_antigravity_ls_state
+        save_antigravity_ls_state()
+    except Exception:
+        pass
     main()
