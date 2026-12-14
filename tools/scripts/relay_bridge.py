@@ -146,10 +146,23 @@ def save_antigravity_ls_state() -> bool:
         return False
     try:
         os.makedirs(STATE_DIR, exist_ok=True)
+        env_pid = os.environ.get("ANTIGRAVITY_PROJECT_ID", "").strip()
+        if env_pid == "outside-of-project":
+            env_pid = ""
+        existing_pid = ""
+        if not env_pid and os.path.exists(LS_STATE_FILE):
+            try:
+                with open(LS_STATE_FILE, "r", encoding="utf-8") as ef:
+                    old = json.load(ef)
+                cand = (old.get("project_id") or "").strip()
+                if cand and cand != "outside-of-project":
+                    existing_pid = cand
+            except Exception:
+                pass
         data = {
             "address": addr,
             "csrf_token": token,
-            "project_id": os.environ.get("ANTIGRAVITY_PROJECT_ID", "").strip(),
+            "project_id": env_pid or existing_pid,
         }
         tmp = LS_STATE_FILE + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
@@ -189,7 +202,12 @@ def try_wake_antigravity(alert_filename: str, sender: str, subject: str, model: 
 
     addr = (ls.get("address") or "").strip()
     token = (ls.get("csrf_token") or "").strip()
-    project_id = (ls.get("project_id") or "").strip()
+    cfg = load_relay_config()
+    cfg_pid = (cfg.get("antigravity_project_id") or "").strip()
+    ls_pid = (ls.get("project_id") or "").strip()
+    if ls_pid == "outside-of-project":
+        ls_pid = ""
+    project_id = cfg_pid or ls_pid
     if not addr or not token:
         return False, "Adresse oder CSRF-Token fehlt"
 

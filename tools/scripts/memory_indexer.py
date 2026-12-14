@@ -216,10 +216,11 @@ def init_db(db_path: str = DB_PATH):
     conn.close()
 
 def get_file_hash(filepath: str) -> str:
+    """Berechnet zeilenende-normalisierten SHA256-Hash einer Datei zur Delta-Erkennung."""
     hasher = hashlib.sha256()
     with open(filepath, "rb") as f:
-        while chunk := f.read(65536):
-            hasher.update(chunk)
+        data = f.read().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    hasher.update(data)
     return hasher.hexdigest()
 
 def parse_transcript(filepath: str) -> Tuple[Dict, List[Dict]]:
@@ -305,32 +306,61 @@ def index_file(filepath: str, embedding_model, db_path: str = DB_PATH) -> int:
     if not chunks:
         return 0
 
-    texts_to_embed = [c["content"][:MAX_EMBED_CHARS] for c in chunks]
-    embeddings = list(embedding_model.embed(texts_to_embed, batch_size=get_safe_batch_size()))
-
     conn = sqlite3.connect(db_path)
     c = conn.cursor()
-    c.execute("DELETE FROM chunks WHERE filename=?", (meta["filename"],))
-    c.execute("DELETE FROM indexed_files WHERE filename=?", (meta["filename"],))
+
+    existing_hashes = {
+        row[0]
+        for row in c.execute("SELECT content_hash FROM chunks WHERE filename=?", (meta["filename"],)).fetchall()
+        if row[0]
+    }
+
+    current_hashes = set()
+    chunks_to_embed = []
+    for idx, chunk in enumerate(chunks):
+        chash = hashlib.md5(chunk["content"].encode("utf-8")).hexdigest()
+        chunk["content_hash"] = chash
+        chunk["chunk_index"] = idx
+        current_hashes.add(chash)
+        if chash not in existing_hashes:
+            chunks_to_embed.append(chunk)
+
+    obsolete_hashes = list(existing_hashes - current_hashes)
+    for i in range(0, len(obsolete_hashes), 500):
+        batch = obsolete_hashes[i:i + 500]
+        marks = ",".join("?" for _ in batch)
+        c.execute(f"DELETE FROM chunks WHERE filename=? AND content_hash IN ({marks})", [meta["filename"]] + batch)
+
+    if chunks_to_embed:
+        texts_to_embed = [ch["content"][:MAX_EMBED_CHARS] for ch in chunks_to_embed]
+        embeddings = list(embedding_model.embed(texts_to_embed, batch_size=get_safe_batch_size()))
+        for chunk, emb in zip(chunks_to_embed, embeddings):
+            emb_blob = np.array(emb, dtype=np.float32).tobytes()
+            c.execute("""
+                INSERT OR IGNORE INTO chunks (filename, chunk_index, speaker, timestamp_str, header_context, content, token_count, content_hash, embedding)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (meta["filename"], chunk["chunk_index"], chunk["speaker"], chunk["timestamp_str"], chunk["header_context"], chunk["content"], chunk["token_count"], chunk["content_hash"], emb_blob))
+
+    for chunk in chunks:
+        if chunk["content_hash"] in existing_hashes:
+            c.execute(
+                "UPDATE chunks SET chunk_index=? WHERE filename=? AND content_hash=?",
+                (chunk["chunk_index"], meta["filename"], chunk["content_hash"]),
+            )
 
     fhash = get_file_hash(filepath)
     now = datetime.now().isoformat()
+    c.execute("DELETE FROM indexed_files WHERE filename=?", (meta["filename"],))
     c.execute(
         "INSERT INTO indexed_files (filename, file_hash, indexed_at, chunk_count, title, date_str) VALUES (?, ?, ?, ?, ?, ?)",
         (meta["filename"], fhash, now, len(chunks), meta["title"], meta["date_str"])
     )
 
-    for idx, (chunk, emb) in enumerate(zip(chunks, embeddings)):
-        emb_blob = np.array(emb, dtype=np.float32).tobytes()
-        chash = hashlib.md5(chunk["content"].encode("utf-8")).hexdigest()
-        c.execute("""
-            INSERT OR IGNORE INTO chunks (filename, chunk_index, speaker, timestamp_str, header_context, content, token_count, content_hash, embedding)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """, (meta["filename"], idx, chunk["speaker"], chunk["timestamp_str"], chunk["header_context"], chunk["content"], chunk["token_count"], chash, emb_blob))
-
     conn.commit()
     conn.close()
-    return len(chunks)
+    if existing_hashes and not chunks_to_embed:
+        print(f"  ♻️ {meta['filename']}: {len(chunks)} chunks already cached (hash reconciled).")
+    return len(chunks_to_embed)
 
 # ── Harness self-detection & volatile session buffer ─────────────────────────
 # Architecture references:

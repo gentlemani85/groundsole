@@ -88,3 +88,7 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
 
 ### Von `v0.4.7` auf `v0.4.8`
 - **Live-Sync von `antigravity_ls.json` & Desktop-Fallback (`scripts/relay_bridge.py`, `scripts/memory.py`, `scripts/memory_retriever.py`):** Da Antigravity `ANTIGRAVITY_LS_ADDRESS` und `ANTIGRAVITY_CSRF_TOKEN` nur an Agenten-Shell-Befehle (`run_command`) und nicht an Hooks übergibt, aktualisiert `save_antigravity_ls_state()` die Datei `00_MEMORY/state/antigravity_ls.json` ab sofort automatisch bei jedem Aufruf der zentralen CLI-Skripte. Schlägt `CreateConversation` dennoch fehl (z. B. direkt nach einem App-Neustart), löst `relay_bridge.py` zusätzlich eine native Desktop-Benachrichtigung aus.
+
+### Von `v0.4.8` auf `v0.4.9`
+- **Zeilenende-normalisierter Indexer & Chunk-Cache (`scripts/memory_indexer.py`):** `get_file_hash()` normalisiert `\r\n`/`\r` auf `\n`, damit OS-Wechsel (Windows ↔ macOS) keine unnötigen Re-Embeddings auslösen. Zudem prüft `index_file()` vor dem Embedding bestehende `content_hash`-Werte in `chunks` und bettet nur tatsächlich neue oder geänderte Abschnitte ein.
+- **Stabile Projekt-Bindung beim Relay-Wakeup (`scripts/relay_bridge.py`):** `save_antigravity_ls_state()` ignoriert `outside-of-project` und bewahrt eine bestehende gültige `project_id`; `try_wake_antigravity()` unterstützt zudem `relay.antigravity_project_id` in `00_MEMORY/instance_config.json`, damit per Relay geweckte Chats zuverlässig im konfigurierten Projekt statt außerhalb geöffnet werden.
