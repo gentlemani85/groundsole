@@ -61,10 +61,13 @@ The Groundsole Context-Filter runs as a standard **Model Context Protocol (MCP)*
 ```
 
 ### Provided Tools
-1. `ctx_execute`: Executes shell commands. Outputs under threshold (`max_lines=25`) are returned directly. Larger outputs are buffered in SQLite FTS5; only exit codes, signal lines (errors, exceptions), and preview snippets enter the prompt.
+1. `ctx_execute`: Executes shell commands. Outputs under threshold (`max_lines=25`) are returned directly. Larger outputs are buffered in SQLite FTS5 (`24h` TTL cleanup); JSON payloads use Headroom structural compression, and text outputs return exit codes, signal lines (errors, exceptions), and preview snippets. Secrets (`sk-...`, `ghp_...`, `AKIA...`, `Bearer ...`) are redacted deterministically before caching.
 2. `ctx_inspect_lines`: Retrieves precise line ranges using a specific `cache_id`.
-3. `ctx_search_output`: Executes SQLite FTS5 full-text regex/literal searches with surrounding context lines.
-4. `ctx_read_url`: Fetches web pages headless, strips HTML tags/boilerplate, buffers the markdown in cache, and returns relevant sections matching a query.
+3. `ctx_search_output`: Executes SQLite FTS5 full-text searches with surrounding context lines.
+4. `ctx_read_url`: Fetches public HTTP/HTTPS pages headless (blocking private/loopback/link-local targets against SSRF), strips HTML tags/boilerplate, buffers the text in cache, and returns relevant sections matching a query.
+5. `ctx_batch`: Runs multiple shell commands in one MCP call, buffers large outputs in SQLite FTS5, and returns a single combined summary.
+6. `ctx_stats`: Reports deterministic byte and token savings across the local 24h cache (`raw_bytes` vs. `returned_bytes`).
+7. `ctx_purge`: Clears a specific `cache_id` or the entire local buffer on demand.
 
 ---
 
