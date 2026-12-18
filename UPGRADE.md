@@ -11,7 +11,7 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
 
 | Zone | Beispiele | Verhalten beim Upgrade |
 | :--- | :--- | :--- |
-| **Zone 1: Unantastbar (Never Overwrite)** | `00_MEMORY/DYNAMIC_STATE.md`, `00_MEMORY/transcripts/`, `00_MEMORY/modules/`, `00_MEMORY/*.db`, `00_MEMORY/vectors/`, `00_MEMORY/instance_config.json`, persönliche/Extension-Skills | **Niemals überschreiben oder löschen.** |
+| **Zone 1: Unantastbar (Never Overwrite)** | `00_MEMORY/DYNAMIC_STATE.md`, `00_MEMORY/PROFILE.md`, `00_MEMORY/transcripts/`, `00_MEMORY/modules/`, `00_MEMORY/*.db`, `00_MEMORY/vectors/`, `00_MEMORY/instance_config.json`, persönliche/Extension-Skills | **Niemals überschreiben oder löschen.** |
 | **Zone 2: Chirurgisch abgleichen (Merge)** | `AGENTS.md`, `00_MEMORY/STYLE_AND_GUARDRAILS.md`, `.agents/hooks.json` | Vorher-Sicherung anlegen; bestehende Instanz-Klauseln und lokale Pfade erhalten; nur neue Core-Regeln oder neue Hook-Einträge punktuell ergänzen. |
 | **Zone 3: Deterministisch aktualisieren (Replace)** | Generische Core-Skripte in `scripts/` (sofern nicht lokal gepatcht) und Core-Skills in `.agents/skills/` | Vorher-Diff prüfen! Falls ein Skript früher lokal gepatcht wurde (z. B. feste Pfade), diese Pfade zuerst nach `00_MEMORY/instance_config.json` auslagern und erst dann das generische Skript übernehmen. |
 
@@ -95,3 +95,10 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
 
 ### Von `v0.4.9` auf `v0.5.0`
 - **Context-Filter MCP v1.2.0 (`tools/scripts/context_filter_mcp.py`, `architecture/08_CONTEXT_FILTERING_AND_DREAMING_CONSOLIDATION.md`):** Vollständiger Abgleich mit Headroom-JSON-Kompression, 24h-TTL-Bereinigung und automatischer Schema-Migration. Neu hinzugekommen sind `ctx_batch` (Bündelung mehrerer Shell-Befehle), `ctx_stats` (deterministische Byte-/Token-Ersparnis-Statistik), `ctx_purge` (gezielte Puffer-Bereinigung), ein SSRF-Schutz in `ctx_read_url` (Blockade privater/lokaler Ziel-IPs) sowie eine deterministische Secret-Maskierung vor dem Schreiben in SQLite.
+
+### Von `v0.5.0` auf `v0.5.1`
+- **System-Selbstmodell & Stammdaten-Profil (`templates/AGENTS.md`, `templates/PROFILE.md`, `tools/init_instance.py`):** Neuer kompakter Abschnitt `1b. System Self-Model & Knowledge Boundaries` in `AGENTS.md` gegen falsche Vollständigkeitsannahmen aus punktuellen Hook-Splittern; neues optionales Langsam-Fakten-Profil `00_MEMORY/PROFILE.md` (Zone 1: niemals überschreiben).
+- **Hook-Spezifität & dynamische Gedächtnis-Landkarte (`tools/scripts/memory_preinvocation_hook.py`):** Vollständige Prompt-Auswertung (`MAX_KEYWORDS = 16`, Spezifitäts-Ranking, exaktes Matching für kurze Akronyme, bereinigte DE/EN-Stoppwörter) plus einmalige, dynamisch erzeugte Gedächtnis-Landkarte beim ersten Turn (`__memory_map__`).
+- **Reiner Lese-Drift-Check & Provider-Fix (`tools/scripts/dreaming.py`):** Neue rein lesende Prüfung `check_profile_drift()` meldet potenzielle Profil-Abweichungen über `00_MEMORY/alerts/auto_profile_drift.md`, ohne jemals selbst in `PROFILE.md` zu schreiben; zusätzlich Bereinigung eines veralteten Provider-Aufrufs in `audit_semantic_clusters_and_conflicts()`.
+- **Trigger-Schärfung (`skills/memory-recall/SKILL.md`):** Greift nun verbindlich auch bei freien Monologen/Erzählungen zu Biografie, Qualifikationen, Gesundheit, Haushalt oder laufenden Projekten und prüft zuerst `PROFILE.md` sowie dezentrale `.agents/OVERVIEW.md`-Hubs.
+- **Integritäts-Budget (`tools/scripts/check_integrity.py`):** Startup-Budget für `AGENTS.md` auf `45` Zeilen / `4000` Bytes angepasst.

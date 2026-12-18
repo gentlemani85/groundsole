@@ -1,8 +1,8 @@
 ---
 name: memory-recall
-description: "Unified cross-modal cognitive retrieval across plaintext modules, semantic vector shards, relational knowledge graphs, and key-value facts."
+description: "CRITICAL: MUST be triggered before the first answer on past chats, decisions, milestones, named people, or free monologues touching biography, qualifications, health, household, or ongoing projects/purchases. Orchestrates tiered recall across PROFILE.md, decentralized .agents hubs, LangMem, knowledge graph, vector shards, and transcripts."
 version: 1.0.0
-author: Emanuel Gössler
+author: Groundsole Core
 tags: [groundsole, retrieval, memory, search, vectors, graph]
 ---
 
@@ -16,6 +16,7 @@ This skill governs unified recall across all memory layers in Groundsole when a 
 
 Activate this skill when:
 - The user asks: *"What did we discuss about X?"*, *"Do you remember our conversation regarding Y?"*, *"Search memory for..."*, or uses `/recall`.
+- The user shares free monologues or reflections touching biography, qualifications, health history, household, or ongoing projects/purchases.
 - Cross-referencing historical decisions, dates, or specifications.
 
 ---
@@ -25,7 +26,7 @@ Activate this skill when:
 Execute retrieval in four cascaded tiers:
 
 ### 1. Active Plaintext State Check
-- First, check if the topic is tracked in active domain modules (`00_MEMORY/modules/*.md`) or `00_MEMORY/DYNAMIC_STATE.md`.
+- First, check if the topic is tracked in `00_MEMORY/PROFILE.md`, `00_MEMORY/DYNAMIC_STATE.md`, `00_MEMORY/ASSET_REGISTRY.md`, decentralized hubs (`*/.agents/OVERVIEW.md`), or active domain modules (`00_MEMORY/modules/*.md`).
 
 ### 2. Fast Key-Value & Fact Lookup
 - Search the structured facts store:

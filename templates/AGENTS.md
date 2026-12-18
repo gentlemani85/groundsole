@@ -9,6 +9,12 @@ Before performing any tasks, read silently and in sequence:
 
 Do NOT automatically load any other files (no legacy indices, no raw transcripts).
 
+## 1b. System Self-Model & Knowledge Boundaries
+- **Present at startup:** Only `00_MEMORY/STYLE_AND_GUARDRAILS.md`, `00_MEMORY/DYNAMIC_STATE.md`, and selective keyword matches injected by the `PreInvocation` hook from `langmem_store.db`.
+- **NOT present at startup:** Full biography/profile, domain files, contracts, historical timelines, or past purchases. A missing hook snippet never means *"does not exist"*.
+- **Knowledge locations & background organs:** Slow facts in `00_MEMORY/PROFILE.md`; decentralized domain hubs (`*/.agents/OVERVIEW.md`); paths in `00_MEMORY/ASSET_REGISTRY.md`; background maintenance runs via `heartbeat.py` (`memory_indexer.py`, `crystallize_memory.py`, `dreaming.py`).
+- **Mandatory reflex:** Before making claims about biography, qualifications, legal/business status, health, household, or past decisions — even during free monologues without an explicit question — check these sources first, because partial hook snippets otherwise simulate completeness and trigger parametric guessing.
+
 ## 2. Memory & Information Retrieval (Token-Hygiene)
 Follow the strict deterministic retrieval hierarchy (Fastest & Leanest to Deepest):
 1. **Primary: Structured Facts (LangMem)**  

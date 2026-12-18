@@ -66,32 +66,68 @@ STOPWORDS = {
     "the", "and", "for", "that", "this", "with", "from", "have", "what", "when",
     "where", "which", "how", "why", "can", "could", "should", "would", "not",
     "are", "was", "were", "you", "your", "our", "they", "their", "about",
+    "morgen", "heute", "gestern", "jahr", "jahre", "jahren", "monat", "monate",
+    "monaten", "woche", "wochen", "tag", "tage", "tagen", "zeit", "sache",
+    "sachen", "thema", "themen", "dinge", "gefühl", "eindruck", "gedanken",
+    "frage", "fragen", "antwort", "punkt", "punkte", "mensch", "menschen",
+    "leben", "welt", "art", "weise", "teil", "kopf", "datei", "dateien",
+    "chat", "chats", "system", "danke", "hallo", "irgendwie", "natürlich",
+    "aktuell", "total", "bereits", "vorerst", "paar", "etwas", "beispiel",
+    "bereich", "today", "tomorrow", "yesterday", "year", "years", "month",
+    "months", "week", "weeks", "time", "thing", "things", "file", "files",
+    "question", "answer", "topic", "topics",
 }
 
-MAX_KEYWORDS = 8
+MAX_KEYWORDS = 16
 MAX_RESULTS = 5
 MAX_CONTENT_CHARS = 280
 CONTEXT_BRAKE_BYTES = 400 * 1024  # ~400 KB Transkript-Größe (~12-15+ Turns)
 
 
+def build_memory_map() -> str:
+    """Erzeugt dynamisch eine kompakte, Zero-PII Gedächtnis-Landkarte aus realen Pfaden."""
+    lines = ["[Memory Map (once per chat — Auto-Recall returns selective keyword snippets only)]"]
+    if os.path.isfile(os.path.join(REPO_ROOT, "00_MEMORY", "PROFILE.md")):
+        lines.append("- Slow facts & profile: `00_MEMORY/PROFILE.md`")
+
+    hub_count = 0
+    try:
+        for entry in sorted(os.listdir(REPO_ROOT)):
+            if entry.startswith(".") or entry == "00_FRAMEWORK":
+                continue
+            overview = os.path.join(REPO_ROOT, entry, ".agents", "OVERVIEW.md")
+            if os.path.isfile(overview):
+                lines.append(f"- Domain hub: `{entry}/.agents/OVERVIEW.md`")
+                hub_count += 1
+                if hub_count >= 6:
+                    break
+    except Exception:
+        pass
+
+    if os.path.isfile(os.path.join(REPO_ROOT, "00_MEMORY", "ASSET_REGISTRY.md")):
+        lines.append("- Paths & assets: `00_MEMORY/ASSET_REGISTRY.md`")
+    lines.append("- Deep recall: `memory.py` -> `knowledge_graph.py` / `cognee_graph.py` -> `memory_retriever.py`")
+    return "\n".join(lines)
+
+
 def extract_keywords(text: str) -> List[str]:
-    """Extrahiert relevante Suchbegriffe und priorisiert Großschreibung/Eigennamen."""
+    """Extrahiert relevante Suchbegriffe über den gesamten Prompt und rankt nach Spezifität."""
     raw_tokens = re.findall(r"\w+", text, flags=re.UNICODE)
-    seen = set()
-    priority: List[str] = []
-    normal: List[str] = []
+    candidates: dict[str, Tuple[Tuple[int, int, int], str]] = {}
 
     for tok in raw_tokens:
         low = tok.lower()
-        if len(low) < 3 or low in STOPWORDS or low.isdigit() or low in seen:
+        if low in STOPWORDS or low.isdigit():
             continue
-        seen.add(low)
-        if tok[0].isupper() or any(c.isdigit() for c in tok):
-            priority.append(tok)
-        else:
-            normal.append(tok)
+        is_acronym_or_alnum = (tok.isupper() and len(tok) >= 2) or any(c.isdigit() for c in tok)
+        if len(low) < 4 and not is_acronym_or_alnum:
+            continue
+        score = (1 if is_acronym_or_alnum else 0, 1 if tok[0].isupper() else 0, len(tok))
+        if low not in candidates or score > candidates[low][0]:
+            candidates[low] = (score, tok)
 
-    return (priority + normal)[:MAX_KEYWORDS]
+    ranked = sorted(candidates.values(), key=lambda item: item[0], reverse=True)
+    return [tok for _, tok in ranked[:MAX_KEYWORDS]]
 
 
 def _seen_cache_path(conversation_id: str) -> str:
@@ -120,24 +156,25 @@ def save_seen_keys(conversation_id: str, keys: set) -> None:
 
 
 def query_langmem(keywords: List[str], seen_keys: set) -> List[Tuple[str, str, str, str]]:
-    """Sucht per FTS5-OR + BM25-Ranking nach passenden aktiven Fakten."""
+    """Sucht per FTS5-OR + Spezifitäts-Ranking nach passenden aktiven Fakten."""
     if not keywords or not os.path.exists(DB_PATH):
         return []
 
-    fts_query = " OR ".join(f'"{kw}"*' for kw in keywords)
+    fts_terms = [f'"{kw}"*' if len(kw) >= 6 else f'"{kw}"' for kw in keywords]
+    fts_query = " OR ".join(fts_terms)
     conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=1.0)
     try:
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT m.timestamp, m.namespace, m.key, m.content
+            SELECT m.timestamp, m.namespace, m.key, m.content, bm25(memories_fts) AS score
             FROM memories_fts
             JOIN memories m ON m.id = memories_fts.rowid
             WHERE memories_fts MATCH ?
               AND m.content NOT LIKE '[STATUS: DEPRECATED%'
               AND m.content NOT LIKE '[STATUS: EXPIRED%'
             ORDER BY bm25(memories_fts), m.id DESC
-            LIMIT 20
+            LIMIT 30
             """,
             (fts_query,),
         )
@@ -145,8 +182,33 @@ def query_langmem(keywords: List[str], seen_keys: set) -> List[Tuple[str, str, s
     finally:
         conn.close()
 
+    kw_patterns = []
+    for kw in keywords:
+        kw_low = kw.lower()
+        if len(kw_low) >= 6:
+            kw_patterns.append((kw_low, len(kw_low), None))
+        else:
+            kw_patterns.append((kw_low, 10 if kw.isupper() else len(kw_low), re.compile(rf"\b{re.escape(kw_low)}\b")))
+
+    scored_rows = []
+    for ts, ns, key, content, score in rows:
+        haystack = f"{ns} {key} {content}".lower()
+        match_count = 0
+        best_len = 0
+        for kw_low, weight_len, pat in kw_patterns:
+            matched = (kw_low in haystack) if pat is None else bool(pat.search(haystack))
+            if matched:
+                match_count += 1
+                if weight_len > best_len:
+                    best_len = weight_len
+        if match_count == 0:
+            continue
+        scored_rows.append(((-match_count, -best_len, score), ts, ns, key, content))
+
+    scored_rows.sort(key=lambda item: item[0])
+
     results = []
-    for ts, ns, key, content in rows:
+    for _, ts, ns, key, content in scored_rows:
         fact_id = f"{ns}:{key}"
         if fact_id in seen_keys:
             continue
@@ -202,6 +264,10 @@ def main() -> None:
         matches = query_langmem(keywords, seen_keys) if keywords else []
 
         blocks: List[str] = []
+
+        if "__memory_map__" not in seen_keys:
+            blocks.append(build_memory_map())
+            seen_keys.add("__memory_map__")
 
         if matches:
             lines = ["[LangMem Auto-Recall (PreInvocation Hook)]"]

@@ -32,8 +32,13 @@ MEMORY_DIR = os.path.join(REPO_ROOT, "00_MEMORY")
 LANGMEM_DB_PATH = os.path.join(MEMORY_DIR, "langmem_store.db")
 COGNEE_DB_PATH = os.path.join(MEMORY_DIR, "cognee", "databases", "cognee_db")
 DYNAMIC_STATE_PATH = os.path.join(MEMORY_DIR, "DYNAMIC_STATE.md")
+PROFILE_PATH = os.path.join(MEMORY_DIR, "PROFILE.md")
+PROFILE_DRIFT_ALERT = os.path.join(MEMORY_DIR, "alerts", "auto_profile_drift.md")
 HERMES_ENV_PATH = os.path.expanduser("~/.hermes/.env")
 MODEL_NAME = "jinaai/jina-embeddings-v2-base-de"
+
+# Persistenter FastEmbed-Cache (Schutz vor macOS /tmp-Cleanups)
+os.environ.setdefault("FASTEMBED_CACHE_PATH", os.path.expanduser("~/.cache/fastembed"))
 
 def get_inference_provider() -> Tuple[str, Optional[str], Optional[str], Optional[str]]:
     """
@@ -316,7 +321,8 @@ def audit_semantic_clusters_and_conflicts(conn: sqlite3.Connection, apply_change
     c.execute("SELECT pair_hash, result FROM dreaming_checked_pairs")
     already_checked = {row[0]: row[1] for row in c.fetchall()}
 
-    api_key = get_google_api_key()
+    provider, _, inf_url, _ = get_inference_provider()
+    has_inference = (provider != "none" and inf_url is not None)
     deprecations = []
     redundancies = []
 
@@ -348,10 +354,10 @@ def audit_semantic_clusters_and_conflicts(conn: sqlite3.Connection, apply_change
             except Exception:
                 check = None
         else:
-            if not api_key or checks_performed >= max_new_checks:
+            if not has_inference or checks_performed >= max_new_checks:
                 continue
 
-            check = call_gemini_consolidation_check(api_key, older, newer)
+            check = call_consolidation_check(older, newer)
             checks_performed += 1
             res_str = json.dumps(check or {})
             c.execute(
@@ -505,6 +511,92 @@ def prune_dynamic_state(apply_changes: bool = False) -> Dict[str, Any]:
     }
 
 
+def check_profile_drift(conn: sqlite3.Connection, apply_changes: bool = False) -> Dict[str, Any]:
+    """Rein lesender Drift-Check für 00_MEMORY/PROFILE.md (schreibt niemals in PROFILE.md)."""
+    if not os.path.exists(PROFILE_PATH):
+        return {"status": "missing", "signals": []}
+
+    with open(PROFILE_PATH, "r", encoding="utf-8") as f:
+        text = f.read()
+
+    m = re.search(r"^(?:letzter_sync|last_sync):\s*(\d{4}-\d{2}-\d{2})", text, flags=re.MULTILINE)
+    if not m:
+        return {"status": "no_sync_date", "signals": []}
+
+    last_sync_str = m.group(1)
+    last_sync_dt = datetime.strptime(last_sync_str, "%Y-%m-%d")
+    signals: List[str] = []
+
+    age_days = (datetime.now() - last_sync_dt).days
+    if age_days > 60:
+        signals.append(f"`PROFILE.md` wurde seit {age_days} Tagen nicht abgeglichen (`{last_sync_str}`).")
+
+    newer_hubs: List[str] = []
+    try:
+        for entry in sorted(os.listdir(REPO_ROOT)):
+            if entry.startswith(".") or entry == "00_FRAMEWORK":
+                continue
+            state_dir = os.path.join(REPO_ROOT, entry, ".agents", "state")
+            if not os.path.isdir(state_dir):
+                continue
+            for fname in sorted(os.listdir(state_dir)):
+                if not fname.endswith(".md"):
+                    continue
+                fpath = os.path.join(state_dir, fname)
+                mtime_str = datetime.fromtimestamp(os.path.getmtime(fpath)).strftime("%Y-%m-%d")
+                if mtime_str > last_sync_str:
+                    rel = os.path.relpath(fpath, REPO_ROOT)
+                    newer_hubs.append(f"{rel} ({mtime_str})")
+    except Exception:
+        pass
+    if newer_hubs:
+        signals.append("Neuere Hub-State-Dateien: " + ", ".join(newer_hubs))
+
+    stem_keywords = (
+        "gewerbe", "qualifikation", "medikation", "gesundheit", "familie",
+        "vertrag", "anstellung", "scheidung", "schule",
+        "role", "qualification", "license", "health", "medication",
+        "family", "contract", "business", "employment",
+    )
+    cursor = conn.cursor()
+    cursor.execute(
+        """
+        SELECT substr(timestamp, 1, 10), namespace, key, content
+        FROM memories
+        WHERE substr(timestamp, 1, 10) > ?
+          AND content NOT LIKE '[STATUS: DEPRECATED%'
+          AND content NOT LIKE '[STATUS: EXPIRED%'
+        """,
+        (last_sync_str,),
+    )
+    stem_hits = []
+    for ts, ns, key, content in cursor.fetchall():
+        blob = f"{ns} {key} {content}".lower()
+        if any(kw in blob for kw in stem_keywords):
+            stem_hits.append(f"[{ts}] {ns}:{key}")
+    if len(stem_hits) >= 3:
+        signals.append(f"{len(stem_hits)} neue Stamm-Einträge in LangMem seit {last_sync_str}: " + ", ".join(stem_hits[:5]))
+
+    if signals and apply_changes:
+        os.makedirs(os.path.dirname(PROFILE_DRIFT_ALERT), exist_ok=True)
+        alert_body = (
+            "# Hinweis: `00_MEMORY/PROFILE.md` prüfen\n\n"
+            f"Letzter Abgleich: `{last_sync_str}`\n\n"
+            + "\n".join(f"- {s}" for s in signals)
+            + "\n\nBitte `00_MEMORY/PROFILE.md` bei Gelegenheit punktuell abgleichen.\n"
+        )
+        with open(PROFILE_DRIFT_ALERT, "w", encoding="utf-8") as f:
+            f.write(alert_body)
+    elif not signals and apply_changes and os.path.exists(PROFILE_DRIFT_ALERT):
+        os.remove(PROFILE_DRIFT_ALERT)
+
+    return {
+        "status": "drift_detected" if signals else "ok",
+        "last_sync": last_sync_str,
+        "signals": signals,
+    }
+
+
 def run_dreaming(apply_changes: bool = False) -> Dict[str, Any]:
     """Führt den vollen Groundsole Dreaming Konsolidierungs-Zyklus aus."""
     print("🌙 Starte Groundsole Deep Dreaming Konsolidierungs-Zyklus...")
@@ -516,6 +608,9 @@ def run_dreaming(apply_changes: bool = False) -> Dict[str, Any]:
 
     # 2. Semantische FastEmbed-Clusterung, Widerspruchs- & Redundanz-Audit
     cluster_res = audit_semantic_clusters_and_conflicts(conn, apply_changes=apply_changes)
+
+    # 2b. Rein lesender Drift-Check für PROFILE.md
+    profile_drift = check_profile_drift(conn, apply_changes=apply_changes)
     conn.close()
 
     # 3. Cognee Graph Synchronisation
@@ -553,6 +648,7 @@ def run_dreaming(apply_changes: bool = False) -> Dict[str, Any]:
 
     print(f"\n🕸️ Cognee Graph: {cognee_res.get('total_edges', 0)} Relationen überprüft ({cognee_res.get('updated_edges', 0)} Kanten synchronisiert).")
     print(f"📄 DYNAMIC_STATE: {dynamic_res.get('pruned_milestones', 0)} alte Meilensteine entschlackt.")
+    print(f"🪪 PROFILE.md Drift-Check: {profile_drift.get('status', 'unknown')} ({len(profile_drift.get('signals', []))} Signale).")
     print("="*65 + "\n")
 
     return {
@@ -561,7 +657,8 @@ def run_dreaming(apply_changes: bool = False) -> Dict[str, Any]:
         "expired": len(expired),
         "deprecations": len(cluster_res.get("deprecations", [])),
         "redundancies": len(cluster_res.get("redundancies", [])),
-        "cognee_updated": cognee_res.get("updated_edges", 0)
+        "cognee_updated": cognee_res.get("updated_edges", 0),
+        "profile_drift": profile_drift.get("status", "unknown"),
     }
 
 

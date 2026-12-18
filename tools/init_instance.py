@@ -96,6 +96,15 @@ def scaffold_instance(
     dynamic_content = dynamic_content.replace("{{FOCUS}}", focus_text)
     (memory_dir / "DYNAMIC_STATE.md").write_text(dynamic_content, encoding="utf-8")
 
+    # 4b. Optionales Stammdaten-Profil (PROFILE.md)
+    profile_tpl = templates_dir / "PROFILE.md"
+    profile_dst = memory_dir / "PROFILE.md"
+    if profile_tpl.exists() and not profile_dst.exists():
+        profile_content = profile_tpl.read_text(encoding="utf-8")
+        profile_content = profile_content.replace("{{DATE}}", today_str)
+        profile_content = profile_content.replace("{{USER_NAME}}", user_name)
+        profile_dst.write_text(profile_content, encoding="utf-8")
+
     # 7. Universal Domain Modules
     all_modules = [
         "OPERATIONS_AND_PROJECTS.md",
