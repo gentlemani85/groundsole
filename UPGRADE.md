@@ -102,3 +102,6 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
 - **Reiner Lese-Drift-Check & Provider-Fix (`tools/scripts/dreaming.py`):** Neue rein lesende Prüfung `check_profile_drift()` meldet potenzielle Profil-Abweichungen über `00_MEMORY/alerts/auto_profile_drift.md`, ohne jemals selbst in `PROFILE.md` zu schreiben; zusätzlich Bereinigung eines veralteten Provider-Aufrufs in `audit_semantic_clusters_and_conflicts()`.
 - **Trigger-Schärfung (`skills/memory-recall/SKILL.md`):** Greift nun verbindlich auch bei freien Monologen/Erzählungen zu Biografie, Qualifikationen, Gesundheit, Haushalt oder laufenden Projekten und prüft zuerst `PROFILE.md` sowie dezentrale `.agents/OVERVIEW.md`-Hubs.
 - **Integritäts-Budget (`tools/scripts/check_integrity.py`):** Startup-Budget für `AGENTS.md` auf `45` Zeilen / `4000` Bytes angepasst.
+
+### Von `v0.5.1` auf `v0.5.2`
+- **Zentrale Gemini-Modell-Konfiguration (`tools/scripts/dreaming.py`, `tools/scripts/crystallize_memory.py`, `tools/scripts/cockpit.py`):** Hartcodierte Modellnamen (`gemini-4-hydrogen`) entfernt. Alle Skripte lesen `GEMINI_MODEL` zentral aus der Umgebung bzw. den `.env`-Kandidaten (Fallback: `gemini-helium`), sodass künftige Modellwechsel an genau einer Stelle erfolgen.

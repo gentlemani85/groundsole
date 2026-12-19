@@ -85,7 +85,8 @@ def get_inference_info() -> Dict[str, Any]:
                 break
 
     if k_google:
-        model_label = "Gemini 4 Hydrogen"
+        fallback_model = os.environ.get("GEMINI_MODEL", "gemini-helium").strip() or "gemini-helium"
+        model_label = fallback_model.replace("-", " ").title()
         try:
             import dreaming as _dreaming
             _, _, _, m_name = _dreaming.get_inference_provider()

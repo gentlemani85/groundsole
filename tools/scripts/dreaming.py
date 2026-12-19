@@ -54,24 +54,29 @@ def get_inference_provider() -> Tuple[str, Optional[str], Optional[str], Optiona
         os.path.expanduser("~/.config/groundsole/.env"),
         os.path.join(REPO_ROOT, ".env")
     ]
-    if not k_google:
+    gemini_model = os.environ.get("GEMINI_MODEL", "").strip()
+    if not k_google or not gemini_model:
         for cfile in candidate_files:
             if os.path.exists(cfile):
                 try:
                     with open(cfile, "r", encoding="utf-8") as f:
                         for line in f:
                             line = line.strip()
-                            if line.startswith("GOOGLE_API_KEY=") or line.startswith("GEMINI_API_KEY="):
+                            if not k_google and (line.startswith("GOOGLE_API_KEY=") or line.startswith("GEMINI_API_KEY=")):
                                 k_google = line.split("=", 1)[1].strip().strip("'\"")
-                                break
+                            elif not gemini_model and line.startswith("GEMINI_MODEL="):
+                                gemini_model = line.split("=", 1)[1].strip().strip("'\"")
                 except Exception:
                     pass
-            if k_google:
+            if k_google and gemini_model:
                 break
 
+    if not gemini_model:
+        gemini_model = "gemini-helium"
+
     if k_google:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key={k_google}"
-        return ("gemini", k_google, url, "gemini-4-hydrogen")
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{gemini_model}:generateContent?key={k_google}"
+        return ("gemini", k_google, url, gemini_model)
 
     k_openrouter = os.environ.get("OPENROUTER_API_KEY")
     k_openai = os.environ.get("OPENAI_API_KEY")
