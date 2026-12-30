@@ -76,6 +76,12 @@ def _has_verification_in_current_turn(transcript_path: str) -> bool:
 
 
 def main() -> None:
+    if sys.platform == "win32":
+        try:
+            sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     try:
         payload = json.load(sys.stdin)
     except json.JSONDecodeError:

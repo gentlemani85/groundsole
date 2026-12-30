@@ -95,6 +95,12 @@ def check_heartbeat_alive() -> Optional[str]:
 
 def main() -> None:
     try:
+        if sys.platform == "win32":
+            try:
+                sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+                sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
         _ = sys.stdin.read()
         save_antigravity_ls_state()
 

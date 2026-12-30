@@ -70,10 +70,11 @@ def main() -> int:
         try:
             with open(HOOKS_FILE, "r", encoding="utf-8") as f:
                 raw_hooks = f.read()
-            if "python3 " in raw_hooks:
+            if "python3 " in raw_hooks and "|| python " not in raw_hooks:
                 errors.append(
-                    "[WINDOWS] .agents/hooks.json enthält noch 'python3 ' – bitte durch den realen "
-                    "Interpreter-Pfad (z. B. %USERPROFILE%\\.local\\venv\\Scripts\\python.exe) ersetzen."
+                    "[WINDOWS] .agents/hooks.json enthält noch 'python3 ' ohne Windows-Fallback – "
+                    "bitte durch 'python3 <skript> || python <skript> || py -3 <skript>' oder den realen "
+                    "Interpreter-Pfad ersetzen."
                 )
         except Exception as e:
             errors.append(f".agents/hooks.json nicht lesbar: {e}")

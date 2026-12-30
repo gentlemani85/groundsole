@@ -245,6 +245,12 @@ def save_antigravity_ls_state() -> None:
 
 def main() -> None:
     try:
+        if sys.platform == "win32":
+            try:
+                sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+                sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
         save_antigravity_ls_state()
         raw = sys.stdin.read()
         if not raw.strip():

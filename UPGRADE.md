@@ -105,3 +105,7 @@ Vor jeder Datei-Änderung teilt der Agent den Workspace strikt in drei Zonen ein
 
 ### Von `v0.5.1` auf `v0.5.2`
 - **Zentrale Gemini-Modell-Konfiguration (`tools/scripts/dreaming.py`, `tools/scripts/crystallize_memory.py`, `tools/scripts/cockpit.py`):** Hartcodierte Modellnamen (`gemini-4-hydrogen`) entfernt. Alle Skripte lesen `GEMINI_MODEL` zentral aus der Umgebung bzw. den `.env`-Kandidaten (Fallback: `gemini-helium`), sodass künftige Modellwechsel an genau einer Stelle erfolgen.
+
+### Von `v0.5.2` auf `v0.5.3`
+- **Schärfung der Anti-Mirroring-Regel (`templates/STYLE_AND_GUARDRAILS.md`):** Klare Bereichsgrenze ergänzt — aktive Prüfung auf blinde Flecken, ungeprüfte Prämissen, Zielkonflikte und Konsequenzen zweiter Ordnung gilt verbindlich bei Planungs-, Strategie-, Fach- und Entscheidungsfragen; bei freien Beobachtungen oder persönlichen Schilderungen bleibt die gemeinte Bedeutung stehen (kein Fehler-Konstruktionszwang).
+- **Plattformübergreifende Hooks & Windows-UTF-8 (`templates/hooks.json`, `tools/scripts/*_hook.py`, `tools/scripts/verify_upgrade.py`):** Hook-Befehle nutzen die OS-neutrale Fallback-Kette `python3 ... || python ... || py -3 ...` (funktioniert unter `sh -c` auf macOS/Linux und `cmd /c` auf Windows); `memory_preinvocation_hook.py`, `alerts_session_hook.py` und `falsification_stop_hook.py` erzwingen unter Windows UTF-8 auf `stdin`/`stdout`, damit Umlaute und Auslassungszeichen keine stillen Abstürze auslösen; `verify_upgrade.py` akzeptiert die Fallback-Kette.

@@ -4,7 +4,7 @@
     "SessionStart": [
       {
         "type": "command",
-        "command": "python3 ../scripts/alerts_session_hook.py",
+        "command": "python3 ../scripts/alerts_session_hook.py || python ../scripts/alerts_session_hook.py || py -3 ../scripts/alerts_session_hook.py",
         "timeout": 3
       }
     ]
@@ -14,7 +14,7 @@
     "Stop": [
       {
         "type": "command",
-        "command": "python3 ../scripts/falsification_stop_hook.py",
+        "command": "python3 ../scripts/falsification_stop_hook.py || python ../scripts/falsification_stop_hook.py || py -3 ../scripts/falsification_stop_hook.py",
         "timeout": 5
       }
     ]
@@ -24,7 +24,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "python3 ../scripts/memory_preinvocation_hook.py",
+        "command": "python3 ../scripts/memory_preinvocation_hook.py || python ../scripts/memory_preinvocation_hook.py || py -3 ../scripts/memory_preinvocation_hook.py",
         "timeout": 3
       }
     ]
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 ../scripts/safety_pretool_hook.py",
+            "command": "python3 ../scripts/safety_pretool_hook.py || python ../scripts/safety_pretool_hook.py || py -3 ../scripts/safety_pretool_hook.py",
             "timeout": 3
           }
         ]
