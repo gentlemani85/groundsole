@@ -167,8 +167,16 @@ def check_icloud(system: str) -> Optional[ProviderStatus]:
                     healthy = False
                     detail_parts.append(f"brctl status Fehler (rc={res.returncode})")
                 else:
+                    lines = res.stdout.splitlines()
                     fg_line = next(
-                        (ln for ln in res.stdout.splitlines() if "foreground" in ln and "CloudDocs" in ln or "foreground" in ln),
+                        (
+                            ln
+                            for ln in lines
+                            if "foreground" in ln and ("CloudDocs" in ln or "c{1}m.a{3}e.C{7}s" in ln)
+                        ),
+                        "",
+                    ) or next(
+                        (ln for ln in lines if "foreground" in ln),
                         "",
                     )
                     if "logged-out" in fg_line.lower() or "disabled" in fg_line.lower():

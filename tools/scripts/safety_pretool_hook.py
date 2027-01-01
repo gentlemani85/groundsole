@@ -43,7 +43,20 @@ PROTECTED_EXACT_RELPATHS = {
     "AGENTS.md",
     "00_MEMORY/STYLE_AND_GUARDRAILS.md",
     ".agents/hooks.json",
+    ".claude/settings.json",
     "00_MEMORY/instance_config.json",
+}
+SHELL_TOOL_NAMES = {"run_command", "bash", "Bash", "shell", "execute_command", "terminal"}
+EDIT_TOOL_NAMES = {
+    "edit_file",
+    "write_file",
+    "Edit",
+    "Write",
+    "MultiEdit",
+    "edit",
+    "write",
+    "replace_file_content",
+    "write_to_file",
 }
 
 
@@ -60,6 +73,8 @@ def is_protected_core_file(path: str) -> bool:
     if rel in PROTECTED_EXACT_RELPATHS:
         return True
     if rel.startswith("scripts/") and rel.endswith(".py"):
+        return True
+    if rel.startswith(".opencode/plugins/"):
         return True
     return False
 
@@ -98,12 +113,21 @@ def main() -> None:
             return
 
         payload = json.loads(raw)
-        tool = payload.get("toolCall", {})
-        name = tool.get("name", "")
-        args = tool.get("args", {}) or {}
+        tool = payload.get("toolCall") or {}
+        name = tool.get("name") or payload.get("tool_name") or payload.get("tool") or ""
+        args = (
+            tool.get("args")
+            or tool.get("arguments")
+            or payload.get("tool_input")
+            or payload.get("args")
+            or payload.get("arguments")
+            or {}
+        )
+        if not isinstance(args, dict):
+            args = {}
 
-        if name == "run_command":
-            cmd = args.get("CommandLine", "") or ""
+        if name in SHELL_TOOL_NAMES:
+            cmd = args.get("CommandLine") or args.get("command") or args.get("cmd") or ""
             if HARD_DELETE_RE.search(cmd) and not is_tmp_only_rm(cmd):
                 print(
                     json.dumps(
@@ -121,8 +145,15 @@ def main() -> None:
             print(json.dumps({"decision": "allow"}))
             return
 
-        if name in ("edit_file", "write_file"):
-            path = args.get("Path", "") or ""
+        if name in EDIT_TOOL_NAMES:
+            path = (
+                args.get("Path")
+                or args.get("file_path")
+                or args.get("filePath")
+                or args.get("path")
+                or args.get("TargetFile")
+                or ""
+            )
             if path and os.path.isfile(path):
                 snapshot_file(path)
                 if is_protected_core_file(path):

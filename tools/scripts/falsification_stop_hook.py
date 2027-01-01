@@ -64,11 +64,11 @@ def _has_verification_in_current_turn(transcript_path: str) -> bool:
         for tc in step.get("tool_calls") or []:
             name = tc.get("name", "")
             args_str = json.dumps(tc.get("args") or tc.get("arguments") or {})
-            if name == "invoke_subagent":
+            if name in ("invoke_subagent", "Task", "Agent", "task"):
                 return True
-            if name == "read_file" and "falsification-gate" in args_str:
+            if name in ("read_file", "Read", "read", "view_file") and "falsification-gate" in args_str:
                 return True
-            if name == "run_command" and any(
+            if name in ("run_command", "Bash", "bash", "shell", "execute_command") and any(
                 m in args_str for m in ("memory.py", "memory_retriever.py", "cognee_graph.py")
             ):
                 return True
@@ -88,12 +88,19 @@ def main() -> None:
         print("{}")
         return
 
-    user_input = (payload.get("lastUserInput") or "").strip()
+    user_input = (
+        payload.get("lastUserInput")
+        or payload.get("prompt")
+        or payload.get("user_prompt")
+        or payload.get("input")
+        or ""
+    ).strip()
 
-    if payload.get("terminationReason") != "NO_TOOL_CALL":
+    term_reason = payload.get("terminationReason")
+    if term_reason is not None and term_reason != "NO_TOOL_CALL":
         print("{}")
         return
-    if payload.get("continuationActive"):
+    if payload.get("continuationActive") or payload.get("stop_hook_active"):
         print("{}")
         return
     if not user_input or len(user_input) < 15 or len(user_input) > 400:
@@ -106,7 +113,7 @@ def main() -> None:
         print("{}")
         return
 
-    if _has_verification_in_current_turn(payload.get("transcriptPath", "")):
+    if _has_verification_in_current_turn(payload.get("transcriptPath") or payload.get("transcript_path") or ""):
         print("{}")
         return
 

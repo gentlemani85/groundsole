@@ -90,6 +90,15 @@ Remove-Item -Recurse -Force .temp_groundsole
 
 *(Hinweis: Falls Git nicht installiert ist, lade das ZIP-Archiv von `https://github.com/gentlemani85/groundsole/archive/refs/heads/main.zip` herunter und entpacke es kurz).*
 
+### Schritt 3b: Schutz- und Gedächtnis-Hooks für die aktive Harness einrichten (Pflicht)
+
+Groundsole liefert vier OS- und Harness-unabhängige Python-Hook-Skripte in `scripts/` mit (`alerts_session_hook.py`, `memory_preinvocation_hook.py`, `safety_pretool_hook.py`, `falsification_stop_hook.py`).  
+**Prüfe als einrichtender Agent selbstständig, in welcher Harness und auf welchem Betriebssystem du gerade läufst**, und binde diese vier Skripte passend in den nativen Hook-Mechanismus der jeweiligen Harness ein (mit OS-neutralem Python-Aufruf `python3 <skript> || python <skript> || py -3 <skript>` oder dem realen Venv-Pfad unter macOS/Linux bzw. Windows):
+- **Antigravity:** `.agents/hooks.json` (Vorlage `templates/hooks.json`).
+- **OpenCode:** Schlankes natives JS/TS-Plugin unter `.opencode/plugins/`, das die Ereignisse (`session.created`, `chat.message`, `tool.execute.before`, `session.idle`) an die vier Python-Skripte in `scripts/` weiterreicht.
+- **Claude Code:** `.claude/settings.json` (`hooks`: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop`).
+- **Goose / Hermes / Codex / sonstige Harnesses:** Nativ über deren Hook-/Plugin-Schnittstelle einbinden (oder falls nicht vorhanden, über `AGENTS.md` beim Start ausführen).
+
 ---
 
 ## Schritt 4: Was damit bereitsteht

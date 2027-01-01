@@ -78,7 +78,7 @@ Jede Regel in `STYLE_AND_GUARDRAILS.md` MUSS zwingend das folgende Standard-Form
 - **SOP:**
   - Nummerierte Prinzipien (Prinzip 1 bis 17+).
   - Jedes Prinzip definiert Axiom, Kausalität und operative Konsequenz für Mensch und Agent.
-  - Änderungen hier bedürfen immer des direkten Diskurses mit Emanuel.
+  - Änderungen hier bedürfen immer des direkten Diskurses mit dem Nutzer / System-Architekten.
 
 ---
 

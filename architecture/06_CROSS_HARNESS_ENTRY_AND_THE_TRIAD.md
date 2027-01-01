@@ -66,3 +66,26 @@ Under Groundsole's streamlined architecture, session initialization across **all
 * **Zero Cascade Latency:** An agent reads only what is immediately necessary to calibrate tone, boundaries, and current trajectory.
 * **Radical Context Preservation:** Over 80% of startup token overhead is eliminated, leaving maximal attention window capacity for deep reasoning.
 * **On-Demand Deep Dives:** All historical archives, domain modules, and secondary indices remain on disk, queried exclusively via semantic vector retrieval or precise file links when explicitly needed.
+
+---
+
+## 4. Harness-Independent Runtime Hooks (Adapter Principle)
+
+Groundsole's deterministic safety and memory guards must never be locked to a single IDE or agent runner. All hook logic therefore resides exclusively in four OS- and harness-independent Python scripts under `scripts/` (pure `stdin` JSON → `stdout` JSON):
+
+| Hook Role | Canonical Script | Function |
+| :--- | :--- | :--- |
+| **Session Start** | `scripts/alerts_session_hook.py` | Delivers `00_MEMORY/alerts/` & heartbeat dead-man's check |
+| **Before Turn / Prompt** | `scripts/memory_preinvocation_hook.py` | LangMem FTS5 auto-recall, memory map & context-size brake |
+| **Before Tool Call** | `scripts/safety_pretool_hook.py` | Blocks hard deletes, creates pre-edit snapshots & guards core files |
+| **End of Turn / Stop** | `scripts/falsification_stop_hook.py` | Enforces primary-source falsification gate in risk domains |
+
+### Adapter Binding per Harness (Agent Responsibility during Setup & Upgrade)
+Every agent initializing or upgrading a Groundsole workspace MUST detect the active OS (`macOS` / `Linux` / `Windows`) and the active harness, and bind the four canonical scripts into that harness's native hook/plugin mechanism using a cross-platform Python invocation (`python3 ... || python ... || py -3 ...` or the verified local `.local/venv` interpreter):
+
+- **Antigravity:** `.agents/hooks.json` (reference template: `templates/hooks.json`).
+- **OpenCode:** Thin native JS/TS plugin under `.opencode/plugins/` that forwards lifecycle events (`session.created`, `chat.message`, `tool.execute.before`, `session.idle`) via `child_process` to the four canonical `scripts/*_hook.py` scripts.
+- **Claude Code:** `.claude/settings.json` (`hooks`: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `Stop`) invoking the four canonical `scripts/*_hook.py` scripts.
+- **Goose, Hermes, Codex & other runners:** Bind to the runner's native hook/middleware interface if available; otherwise invoke `alerts_session_hook.py` and `memory.py` explicitly via `AGENTS.md` discipline.
+
+All four scripts normalize both Antigravity (`toolCall`, `lastUserInput`, `conversationId`, `transcriptPath`) and standard harness payloads (`tool_name`/`tool_input`, `prompt`, `session_id`, `transcript_path`) so the core logic stays 100 % identical across tools and operating systems.

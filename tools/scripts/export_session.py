@@ -130,7 +130,7 @@ def read_antigravity_session(session_id: Optional[str] = None) -> Tuple[str, str
                 elif not a_step:
                     a_step = s
 
-        turns.append({"speaker": "Emanuel", "time": u_ts, "content": u_cnt})
+        turns.append({"speaker": "User", "time": u_ts, "content": u_cnt})
         if a_step:
             a_cnt = sanitize_text(a_step.get("content", ""))
             a_ts = format_iso_timestamp(a_step.get("created_at"))
@@ -171,7 +171,7 @@ def read_hermes_session(session_id: Optional[str] = None) -> Tuple[str, str, Lis
     for role, content, ts in rows:
         cleaned = sanitize_text(content)
         if cleaned:
-            speaker = "Emanuel" if role == "user" else "Hermes"
+            speaker = "User" if role == "user" else "Hermes"
             turns.append({"speaker": speaker, "time": format_iso_timestamp(ts), "content": cleaned})
 
     return (str(sess_id), first_date, turns)
@@ -220,7 +220,7 @@ def read_goose_session(session_id: Optional[str] = None) -> Tuple[str, str, List
             text = "\n".join(parts).strip()
             cleaned = sanitize_text(text)
             if cleaned:
-                speaker = "Emanuel" if role == "user" else "Goose"
+                speaker = "User" if role == "user" else "Goose"
                 turns.append({"speaker": speaker, "time": format_iso_timestamp(ts), "content": cleaned})
         except Exception:
             continue
@@ -327,7 +327,11 @@ def export_session(
         if os.path.exists(cryst_script):
             try:
                 import subprocess
-                venv_py = "/Users/emanuel/.local/venv/bin/python3"
+                venv_py = (
+                    os.path.expanduser(r"~/.local/venv/Scripts/python.exe")
+                    if sys.platform == "win32"
+                    else os.path.expanduser("~/.local/venv/bin/python3")
+                )
                 py_bin = venv_py if os.path.exists(venv_py) else sys.executable
                 print("💎 Starte nachgelagerte Kristallisation...")
                 win_kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}

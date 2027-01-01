@@ -21,7 +21,21 @@ from datetime import datetime
 from typing import List, Dict, Any, Optional, Tuple
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BUFFER_DB_PATH = os.path.join(REPO_ROOT, "00_MEMORY", "emanuel_vectors", "memory_buffer.db")
+def _resolve_vectors_dir() -> str:
+    cfg_path = os.path.join(REPO_ROOT, "00_MEMORY", "instance_config.json")
+    if os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+            vdir = cfg.get("vectors_dir")
+            if vdir:
+                return vdir if os.path.isabs(vdir) else os.path.join(REPO_ROOT, vdir)
+        except Exception:
+            pass
+    return os.path.join(REPO_ROOT, "00_MEMORY", "vectors")
+
+
+BUFFER_DB_PATH = os.path.join(_resolve_vectors_dir(), "memory_buffer.db")
 HERMES_ENV_PATH = os.path.expanduser("~/.hermes/.env")
 
 # Schnittstellen zu LangMem und Cognee importieren
@@ -183,7 +197,7 @@ Antworte zwingend im folgenden JSON-Format:
   ],
   "relations": [
     {
-      "source": "Subjekt (z.B. Emanuel)",
+      "source": "Subjekt (z.B. User)",
       "relationship": "VERBINDUNG (z.B. ERKENNT, BESCHLIESST)",
       "target": "Objekt (z.B. Deterministische_Kognition)",
       "source_type": "Person | Konzept | System",
@@ -326,7 +340,7 @@ def run_crystallization(
             text_lines = []
             max_chunk_id = last_id
             for c in pending_chunks:
-                speaker_tag = "Emanuel" if c["speaker"] == "user" else "Hermes"
+                speaker_tag = "User" if c["speaker"] == "user" else "Assistant"
                 text_lines.append(f"[{speaker_tag} - Turn {c['turn_index']}]:\n{c['content']}\n")
                 if c["id"] > max_chunk_id:
                     max_chunk_id = c["id"]
@@ -568,7 +582,7 @@ def update_dynamic_state_deterministic(force: bool = False) -> bool:
         try:
             target_rev_date = datetime.strptime(target_rev_date_str, "%Y-%m-%d").date()
             if today >= target_rev_date:
-                overdue_banner = f"> [!IMPORTANT]\n> **STRATEGISCHE REKALIBRIERUNG ÜBERFÄLLIG (Fälligkeit: {target_rev_date_str})!**\n> Bitte prüfe mit Emanuel beim Session-Start oder via Skill `meta-zoom`, ob der strategische Nordstern und die Projektachsen ein kurzes Update benötigen.\n\n"
+                overdue_banner = f"> [!IMPORTANT]\n> **STRATEGISCHE REKALIBRIERUNG ÜBERFÄLLIG (Fälligkeit: {target_rev_date_str})!**\n> Bitte prüfe mit dem Nutzer beim Session-Start oder via Skill `meta-zoom`, ob der strategische Nordstern und die Projektachsen ein kurzes Update benötigen.\n\n"
         except Exception:
             pass
 

@@ -66,18 +66,25 @@ def main() -> int:
         except Exception as e:
             errors.append(f"00_MEMORY/instance_config.json nicht lesbar: {e}")
 
-    if platform.system() == "Windows" and os.path.exists(HOOKS_FILE):
-        try:
-            with open(HOOKS_FILE, "r", encoding="utf-8") as f:
-                raw_hooks = f.read()
-            if "python3 " in raw_hooks and "|| python " not in raw_hooks:
-                errors.append(
-                    "[WINDOWS] .agents/hooks.json enthält noch 'python3 ' ohne Windows-Fallback – "
-                    "bitte durch 'python3 <skript> || python <skript> || py -3 <skript>' oder den realen "
-                    "Interpreter-Pfad ersetzen."
-                )
-        except Exception as e:
-            errors.append(f".agents/hooks.json nicht lesbar: {e}")
+    if platform.system() == "Windows":
+        hook_candidates = [
+            (".agents/hooks.json", HOOKS_FILE),
+            (".claude/settings.json", os.path.join(REPO_ROOT, ".claude", "settings.json")),
+        ]
+        for label, hpath in hook_candidates:
+            if not os.path.exists(hpath):
+                continue
+            try:
+                with open(hpath, "r", encoding="utf-8") as f:
+                    raw_hooks = f.read()
+                if "python3 " in raw_hooks and "|| python " not in raw_hooks:
+                    errors.append(
+                        f"[WINDOWS] {label} enthält noch 'python3 ' ohne Windows-Fallback – "
+                        "bitte durch 'python3 <skript> || python <skript> || py -3 <skript>' oder den realen "
+                        "Interpreter-Pfad ersetzen."
+                    )
+            except Exception as e:
+                errors.append(f"{label} nicht lesbar: {e}")
 
     if errors:
         print("❌ Upgrade-Gate nicht bestanden:")

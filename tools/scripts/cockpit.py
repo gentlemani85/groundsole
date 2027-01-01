@@ -50,7 +50,11 @@ if not os.path.exists(SCRIPTS_DIR):
 MEMORY_DIR = os.path.join(REPO_ROOT, "00_MEMORY")
 LANGMEM_DB_PATH = os.path.join(MEMORY_DIR, "langmem_store.db")
 
-VENV_PYTHON = os.path.expanduser("~/.local/venv/bin/python3")
+VENV_PYTHON = (
+    os.path.expanduser(r"~/.local/venv/Scripts/python.exe")
+    if sys.platform == "win32"
+    else os.path.expanduser("~/.local/venv/bin/python3")
+)
 if not os.path.exists(VENV_PYTHON):
     VENV_PYTHON = sys.executable
 

@@ -27,7 +27,11 @@ from typing import Dict, List, Optional, Tuple
 REPO_ROOT = str(Path(__file__).resolve().parents[2])
 LAUNCH_AGENTS_DIR = Path.home() / "Library" / "LaunchAgents"
 STATE_PATH = Path.home() / ".cache" / "groundsole_health_watchdog.json"
-ALERTS_LOG_PATH = Path.home() / "Library" / "Logs" / "groundsole_alerts.log"
+ALERTS_LOG_PATH = (
+    Path.home() / "Library" / "Logs" / "groundsole_alerts.log"
+    if sys.platform == "darwin"
+    else Path.home() / ".local" / "share" / "groundsole" / "logs" / "groundsole_alerts.log"
+)
 
 CRITICAL_PATTERNS = [
     (re.compile(r"Traceback \(most recent call last\):"), "Python-Absturz (Traceback)"),

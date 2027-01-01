@@ -262,10 +262,16 @@ def main() -> None:
             print("{}")
             return
 
-        conv_id = payload.get("conversationId", "")
+        conv_id = payload.get("conversationId") or payload.get("session_id") or payload.get("sessionId") or ""
         seen_keys = load_seen_keys(conv_id)
 
-        user_input = (payload.get("lastUserInput") or "").strip()
+        user_input = (
+            payload.get("lastUserInput")
+            or payload.get("prompt")
+            or payload.get("user_prompt")
+            or payload.get("input")
+            or ""
+        ).strip()
         keywords = extract_keywords(user_input) if len(user_input) >= 4 else []
         matches = query_langmem(keywords, seen_keys) if keywords else []
 
@@ -286,7 +292,7 @@ def main() -> None:
                 seen_keys.add(f"{ns}:{key}")
             blocks.append("\n".join(lines))
 
-        transcript_path = payload.get("transcriptPath") or ""
+        transcript_path = payload.get("transcriptPath") or payload.get("transcript_path") or ""
         if (
             "__context_brake__" not in seen_keys
             and transcript_path
