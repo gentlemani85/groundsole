@@ -1,6 +1,6 @@
 # Workspace Entry Anchor - Groundsole
 
-This file is the canonical, tool-neutral entry point for any agentic harness (Antigravity, Hermes, Goose, Claude Code, Codex).
+This file is the canonical, tool-neutral entry point for any agentic harness (Antigravity, OpenCode, Hermes, Claude Code, Codex, Goose).
 
 ## 1. Minimal Core Triad (Session Startup)
 Before performing any tasks, read silently and in sequence:
@@ -25,3 +25,7 @@ Follow the strict deterministic retrieval hierarchy (Fastest & Leanest to Deepes
    Query via `python tools/scripts/memory_retriever.py -q "<Topic>"` for historical trajectories, exact phrasing, and voice context across transcripts.
 4. **Quaternary: Precise Line Citations in Transcripts**  
    Only open a specific transcript in `00_MEMORY/transcripts/` if a vector search hit provides the exact line range. Never scan or dump entire Markdown files into context.
+5. **Output Budget, Read Discipline & Loop Brakes**  
+   Bound shell outputs upfront (e.g. `head -n`, targeted line ranges) and avoid raw dumps or re-telling just-read files. Locate with search first, read at most ~150 lines per call, and do not re-read unchanged sections. Do not run `sleep`/polling loops, and call no tools during pure summaries or syntheses once sources are already in context.
+6. **Evidence & Prefix-Cache Discipline**  
+   State only file paths, figures, and findings actually read via tool in the current session (a search hit confirms location, not content). Keep static instruction and rule blocks unchanged during an active session (and avoid dynamic mutations at prompt start) to preserve KV prefix caching.
