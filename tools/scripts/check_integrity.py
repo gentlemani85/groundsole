@@ -15,9 +15,39 @@ import sys
 import os
 import re
 import argparse
+import json
 from pathlib import Path
 from datetime import date
 from urllib.parse import unquote
+
+
+def _load_instance_config(target_dir):
+    cfg_path = Path(target_dir) / "00_MEMORY" / "instance_config.json"
+    if not cfg_path.is_file():
+        return {}
+    try:
+        return json.loads(cfg_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _frontmatter_type(md_path):
+    """Returns lowercased YAML frontmatter 'type' value if present, else None."""
+    try:
+        with open(md_path, "r", encoding="utf-8", errors="ignore") as f:
+            first = f.readline()
+            if first.strip() != "---":
+                return None
+            for _ in range(30):
+                line = f.readline()
+                if not line or line.strip() == "---":
+                    break
+                m = re.match(r"^\s*type\s*:\s*['\"]?([^'\"#\n]+)", line, re.IGNORECASE)
+                if m:
+                    return m.group(1).strip().lower()
+    except Exception:
+        return None
+    return None
 
 def find_markdown_links(content):
     """
@@ -107,14 +137,21 @@ def scan_markdown_links(target_dir, include_transcripts=False):
     broken_links = []
     total_links = 0
     scanned_files = 0
-    
-    for root, _, files in os.walk(target_dir):
-        # Skip git, cache, and frozen historical transcripts by default
-        ignored_patterns = ['.git', '__pycache__', '.venv', 'node_modules']
-        if not include_transcripts:
-            ignored_patterns.extend(['transcripts', 'archive_legacy'])
-            
-        if any(ignored in root for ignored in ignored_patterns):
+
+    ignored_names = {
+        '.git', '__pycache__', '.venv', 'venv', 'node_modules',
+        'Library', '.Trash', 'Applications', 'AppData',
+    }
+    if not include_transcripts:
+        ignored_names.update({'transcripts', 'archive_legacy'})
+    cfg = _load_instance_config(target_dir)
+    for item in cfg.get("integrity_ignore_dirs", []) or []:
+        ignored_names.add(str(item))
+
+    for root, dirnames, files in os.walk(target_dir):
+        # Prune ignored directories in-place so large system trees are never descended into
+        dirnames[:] = [d for d in dirnames if d not in ignored_names]
+        if any(ignored in Path(root).parts for ignored in ignored_names):
             continue
             
         for file in files:
@@ -175,8 +212,17 @@ def scan_module_registry(target_dir):
             except Exception:
                 pass
                 
+    cfg = _load_instance_config(target_dir)
+    ignored_modules = {"README.md"}
+    for item in cfg.get("integrity_ignore_modules", []) or []:
+        ignored_modules.add(str(item))
+    module_types = {"module", "domain", "domainmodule", "domain_module", "domänenmodul", "bereich"}
+
     for mod_file in module_dir.glob("*.md"):
-        if mod_file.name in ["README.md"]:
+        if mod_file.name in ignored_modules:
+            continue
+        fm_type = _frontmatter_type(mod_file)
+        if fm_type is not None and fm_type not in module_types:
             continue
         if mod_file.name not in index_content:
             unregistered.append(mod_file.name)

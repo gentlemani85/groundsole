@@ -11,6 +11,7 @@ Führt deterministische Caching- und Integritätsprüfungen aus:
 5. Meldet eventuelle Fehler optional per Desktop-Benachrichtigung (macOS).
 """
 
+import hashlib
 import json
 import os
 import re
@@ -21,8 +22,141 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-WORKSPACE_DIR = Path(__file__).resolve().parents[2]
+def _find_workspace_dir() -> Path:
+    cur = Path(__file__).resolve().parent
+    for _ in range(5):
+        if (cur / "00_MEMORY").is_dir():
+            return cur
+        if cur.parent == cur:
+            break
+        cur = cur.parent
+    cwd = Path.cwd()
+    if (cwd / "00_MEMORY").is_dir():
+        return cwd
+    return Path(__file__).resolve().parents[2]
+
+
+WORKSPACE_DIR = _find_workspace_dir()
 TOOLS_SCRIPTS_DIR = Path(__file__).resolve().parent
+
+
+def _load_instance_config() -> dict:
+    cfg_path = WORKSPACE_DIR / "00_MEMORY" / "instance_config.json"
+    if not cfg_path.is_file():
+        return {}
+    try:
+        return json.loads(cfg_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _resolve_cli_binary(exe_name: str):
+    found = shutil.which(exe_name)
+    if found:
+        return found
+    candidate = Path(os.path.expandvars(os.path.expanduser(exe_name)))
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return str(candidate)
+    local_bin = Path.home() / ".local" / "bin" / exe_name
+    if local_bin.is_file() and os.access(local_bin, os.X_OK):
+        return str(local_bin)
+    return None
+
+
+def maybe_auto_remediate(findings_text: str, integrity_script: Path, timestamp: str) -> None:
+    """
+    Optionale, harness-unabhängige Autoreparatur via 00_MEMORY/instance_config.json (`auto_remediate`).
+    Mit Befund-Hash-Cooldown (verhindert Endlosschleifen) und harter Scope-Grenze (nie geteilte Ordner).
+    """
+    cfg = _load_instance_config().get("auto_remediate") or {}
+    if not cfg.get("enabled"):
+        notify_desktop("Groundsole Hygiene", "Auffälligkeiten erkannt", "Bitte Hygiene-Protokoll prüfen.")
+        return
+
+    cmd_template = cfg.get("command")
+    if not cmd_template or not isinstance(cmd_template, list):
+        print(f"[{timestamp}] ⚠️ auto_remediate aktiviert, aber kein gültiges `command`-Array konfiguriert.")
+        notify_desktop("Groundsole Hygiene", "Auffälligkeiten erkannt", "Autoreparatur nicht konfiguriert.")
+        return
+
+    cooldown_hours = float(cfg.get("cooldown_hours", 24))
+    timeout_seconds = int(cfg.get("timeout_seconds", 300))
+    state_path = WORKSPACE_DIR / "00_MEMORY" / "state" / "hygiene_remediate_state.json"
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    findings_hash = hashlib.sha256(findings_text.strip().encode("utf-8", errors="ignore")).hexdigest()[:16]
+
+    state = {}
+    if state_path.is_file():
+        try:
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except Exception:
+            state = {}
+
+    last_hash = state.get("last_findings_hash")
+    last_attempt_raw = state.get("last_attempt_iso")
+    if last_hash == findings_hash and last_attempt_raw:
+        try:
+            last_attempt = datetime.fromisoformat(last_attempt_raw)
+            if datetime.now() - last_attempt < timedelta(hours=cooldown_hours):
+                print(f"[{timestamp}] ⏸️ Autoreparatur im Cooldown für identischen Befund ({findings_hash}).")
+                notify_desktop("Groundsole Hygiene", "Auffälligkeiten erkannt", "Autoreparatur pausiert (Cooldown). Siehe Log.")
+                return
+        except ValueError:
+            pass
+
+    exe_path = _resolve_cli_binary(str(cmd_template[0]))
+    if not exe_path:
+        print(f"[{timestamp}] ⚠️ Autoreparatur-CLI nicht gefunden: {cmd_template[0]}")
+        notify_desktop("Groundsole Hygiene", "Auffälligkeiten erkannt", f"Reparatur-CLI '{cmd_template[0]}' nicht gefunden.")
+        return
+
+    prompt = (
+        "Groundsole System-Hygiene meldete folgende Integritäts-Auffälligkeiten:\n\n"
+        f"```\n{findings_text.strip()}\n```\n\n"
+        "AUFTRAG & HARTE GRENZEN:\n"
+        "1. Behebe nur echte Befunde in lokalen eigenen Dateien unter `00_MEMORY/`.\n"
+        "2. NIEMALS geteilte oder externe Ordner verändern (`iCloudDrive`, `OneDrive`, `Library`, `.Trash`, `Google Drive`).\n"
+        "3. Führe nach chirurgischen Änderungen `check_integrity.py` erneut aus und bestätige Exit-Code 0.\n"
+        "4. Falls ein Befund außerhalb deines sicheren Scopes liegt oder unklar ist, lasse die Datei unverändert und dokumentiere den Grund."
+    )
+
+    cmd = [exe_path]
+    has_placeholder = False
+    for part in cmd_template[1:]:
+        s = str(part)
+        if "{prompt}" in s:
+            cmd.append(s.replace("{prompt}", prompt))
+            has_placeholder = True
+        else:
+            cmd.append(s)
+    if not has_placeholder:
+        cmd.append(prompt)
+
+    state["last_findings_hash"] = findings_hash
+    state["last_attempt_iso"] = datetime.now().isoformat()
+    state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+    win_kwargs = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)} if sys.platform == "win32" else {}
+    print(f"[{timestamp}] 🤖 Starte konfigurierte Autoreparatur ({cmd_template[0]}, Hash {findings_hash})...")
+    notify_desktop("Groundsole Hygiene", "Auffälligkeiten erkannt", "Starte autonome Reparatur...")
+    try:
+        subprocess.run(cmd, cwd=str(WORKSPACE_DIR), capture_output=True, text=True, timeout=timeout_seconds, **win_kwargs)
+    except Exception as exc:
+        print(f"[{timestamp}] ❌ Autoreparatur abgebrochen: {exc}")
+        notify_desktop("Groundsole Hygiene", "Autoreparatur fehlgeschlagen", "Siehe Hygiene-Protokoll.")
+        return
+
+    verify_res = subprocess.run([sys.executable, str(integrity_script)], capture_output=True, text=True, **win_kwargs)
+    if verify_res.returncode == 0:
+        print(f"[{timestamp}] ✨ Autonome Reparatur erfolgreich: Alle Befunde behoben.")
+        state["last_status"] = "fixed"
+        state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        notify_desktop("Groundsole Hygiene", "Erfolgreich behoben", "Auffälligkeiten wurden autonom korrigiert.")
+    else:
+        print(f"[{timestamp}] ❌ Autonome Reparatur unvollständig. Verbleibende Befunde:\n{verify_res.stdout[:1500]}")
+        state["last_status"] = "incomplete"
+        state_path.write_text(json.dumps(state, indent=2), encoding="utf-8")
+        notify_desktop("Groundsole Hygiene", "Manuelle Prüfung nötig", "Autoreparatur unvollständig. Siehe Log.")
 
 
 def notify_desktop(title: str, subtitle: str, message: str) -> None:
@@ -43,10 +177,15 @@ def clean_caches(root_dir: Path):
     """Löscht .DS_Store, Thumbs.db, .swp und __pycache__ Verzeichnisse im Workspace."""
     cleaned_files = 0
     cleaned_dirs = 0
+    skip_dirs = {
+        ".git", ".venv", "venv", "node_modules",
+        "Library", ".Trash", "Applications", "AppData", "iCloudDrive", "OneDrive",
+    }
+    for item in _load_instance_config().get("integrity_ignore_dirs", []) or []:
+        skip_dirs.add(str(item))
 
     for dirpath, dirnames, filenames in os.walk(root_dir):
-        if ".git" in dirpath:
-            continue
+        dirnames[:] = [d for d in dirnames if d not in skip_dirs]
 
         for f in filenames:
             if f in [".DS_Store", "Thumbs.db"] or f.endswith((".swp", "~")):
@@ -256,7 +395,7 @@ def run_hygiene() -> None:
             print(f"[{timestamp}] ✅ Integritätsprüfung bestanden.")
         else:
             print(f"[{timestamp}] ⚠️ Integritätsprüfung meldet Auffälligkeiten:\n{res.stdout}")
-            notify_desktop("Groundsole Hygiene", "Auffälligkeiten erkannt", "Bitte Hygiene-Protokoll prüfen.")
+            maybe_auto_remediate(res.stdout, integrity_script, timestamp)
 
     try:
         sys.path.insert(0, str(TOOLS_SCRIPTS_DIR))

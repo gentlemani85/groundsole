@@ -653,9 +653,17 @@ def run_job(job: Dict[str, Any], log_dir: str) -> Tuple[bool, str]:
         with open(log_path, "a", encoding="utf-8") as lf:
             lf.write(f"\n=== {datetime.now().isoformat()} (rc={proc.returncode}) ===\n")
             if proc.stdout:
-                lf.write(proc.stdout[-4000:])
+                out_text = proc.stdout
+                if len(out_text) > 4000:
+                    lf.write(out_text[:2000] + "\n...[Output gekürzt]...\n" + out_text[-2000:])
+                else:
+                    lf.write(out_text)
             if proc.stderr:
-                lf.write("\n[STDERR]\n" + proc.stderr[-2000:])
+                err_text = proc.stderr
+                if len(err_text) > 2000:
+                    lf.write("\n[STDERR]\n" + err_text[:1000] + "\n...[STDERR gekürzt]...\n" + err_text[-1000:])
+                else:
+                    lf.write("\n[STDERR]\n" + err_text)
 
         if proc.returncode != 0:
             err_tail = (proc.stderr or proc.stdout or "").strip()[-400:]
